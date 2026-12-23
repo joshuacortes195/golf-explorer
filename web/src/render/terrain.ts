@@ -13,14 +13,9 @@ const MAX_PIECES = 900;
 
 // ground height for things outside the course box too, the same steps as groundAt in shared.ts
 export function groundY(land: Land, x: number, z: number): number {
-  const ix = Math.min(land.halfX, Math.max(-land.halfX, x)), iz = Math.min(land.halfZ, Math.max(-land.halfZ, z));
-  const h = land.height(ix, iz);
-  const out = Math.hypot(x - ix, z - iz);
-  if (out === 0) return h;
-  if (land.farMap) {
-    const t = Math.min(1, out / 160);
-    return land.farHeight(x, z) + (h - land.farHeight(ix, iz)) * (1 - t * t * (3 - 2 * t));
-  }
+  const h = land.height(x, z);
+  const out = Math.hypot(Math.max(0, Math.abs(x) - land.halfX), Math.max(0, Math.abs(z) - land.halfZ));
+  if (out === 0 || land.farMap) return h;
   const hills = shared.heightInfo.value.w + 7 * Math.sin(x / 171 + 1.3) * Math.cos(z / 213) + 4 * Math.sin(x / 83 - z / 97);
   const t = Math.min(1, out / 900);
   return h + (hills - h) * t * t * (3 - 2 * t);
@@ -148,6 +143,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
       varying vec3 vAt;
       uniform sampler2D slopeMap, coverA, coverB, shadeMap, errorMap, farLand, farSlope, farShade;
       uniform vec2 aroundHalf;
+      uniform float seaY;
       uniform vec4 farInfo;
       uniform vec4 thinA[4], thinB[4];
       uniform samplerCube skyMap;
@@ -232,12 +228,18 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         vec2 s = (packedSlope.rg - 0.502) * 2.0;
         if (beyond > 0.0) s = mix(s, (texture2D(farSlope, p / (farInfo.xy * farInfo.z) + 0.5).rg - 0.502) * 2.0 * farInfo.w, beyond);
         s = sign(s) * s * s * 2.0;
+        // how far over the sea this is. the last bit of ground dives under the water, that dive isn't a real slope
+        float up = vAt.y - seaY;
+        s *= smoothstep(0.4, 1.4, up);
+        float steep = length(s);
+        // the soft dark spots under trees would smear all the way down a cliff
+        shade.rg *= 1.0 - 0.65 * smoothstep(0.7, 1.4, steep);
 
         float fairway = edge(a.r + a.g * 0.9 + b.g * 0.8, 0.12);
         float collar = edge(a.g * 1.45, 0.10);
         float green = edge(a.g, 0.05);
         float sand = edge(a.b + (fine.g - 0.5) * 0.12, 0.04);
-        float water = edge(a.a, 0.03);
+        float water = edge(a.a, 0.03) * smoothstep(0.5, 1.0, up);
         float path = edge(b.r * 1.15, 0.08);
         float tee = edge(b.g, 0.06);
         float wild = max(edge(b.b, 0.25), beyond);
@@ -263,9 +265,23 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           vec3 town = mix(vec3(0.060, 0.082, 0.028), mix(vec3(0.21, 0.13, 0.09), vec3(0.22, 0.21, 0.19), roof), step(0.45, roof) * 0.75);
           town = mix(mix(town, vec3(0.13, 0.13, 0.125), street), vec3(0.120, 0.112, 0.082), smoothstep(250.0, 1500.0, dist));
           country = mix(country, town, land.g);
-          country = mix(country, vec3(0.020, 0.045, 0.045), land.b);
+          country = mix(country, vec3(0.020, 0.045, 0.045), land.b * smoothstep(6.0, 12.0, up));
         }
         rough = mix(rough, country, outside);
+        // grass doesn't hold on a cliff. bare sandstone in rough layers, and brush where it lies back a little
+        float open_ = max(wild, outside);
+        float bare = smoothstep(0.72, 1.15, steep + (big.b - 0.5) * 0.9 + (mid.g - 0.5) * 0.5) * open_;
+        if (bare > 0.0) {
+          float layer = texture2D(noiseMap, vec2(vAt.y / 23.0, (p.x + p.y) / 900.0)).b;
+          vec3 stone = mix(vec3(0.200, 0.128, 0.074), vec3(0.330, 0.250, 0.160), smoothstep(0.3, 0.7, layer)) * (0.75 + 0.5 * mid.b);
+          rough = mix(rough, stone, bare * 0.9);
+        }
+        // the beach: dry sand up to a few metres over the sea, dark and wet along the water
+        float beach = (1.0 - smoothstep(2.4, 5.5, up + (slow.b - 0.5) * 4.0)) * open_ * (1.0 - smoothstep(0.35, 0.8, steep));
+        if (beach > 0.0) {
+          vec3 dry = vec3(0.400, 0.335, 0.235) * (0.86 + 0.28 * mid.g);
+          rough = mix(rough, mix(dry * 0.42, dry, smoothstep(0.7, 1.7, up + (mid.g - 0.5) * 0.7)), beach);
+        }
 
         // the stripes: grass leaning away from you looks lighter, so mowing up and down leaves bands
         float lane = smoothstep(0.5 - max(fwidth(b.a), 0.06), 0.5 + max(fwidth(b.a), 0.06), b.a) * 2.0 - 1.0;

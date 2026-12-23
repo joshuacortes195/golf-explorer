@@ -4,7 +4,8 @@ import { useGame } from '../game/store.ts';
 
 const W = 132, H = 210;
 // flat map colors in surface order: rough, fairway, green, tee, bunker, water, path, woods, outside
-const COLORS = [[104, 128, 76], [140, 168, 92], [178, 204, 122], [150, 176, 100], [231, 214, 172], [92, 136, 152], [186, 178, 162], [70, 96, 58], [96, 118, 74]];
+const COLORS = Uint32Array.from([[104, 128, 76], [140, 168, 92], [178, 204, 122], [150, 176, 100], [231, 214, 172], [92, 136, 152], [186, 178, 162], [70, 96, 58], [96, 118, 74]],
+  ([r, g, b]) => (255 << 24) | (b << 16) | (g << 8) | r);
 
 // a little map of the hole with the tee at the bottom, only on screens with room for it
 export function HoleMap({ game }: { game: Game }) {
@@ -30,10 +31,10 @@ export function HoleMap({ game }: { game: Game }) {
     const scale = Math.max((Math.max(...xs) - Math.min(...xs) + 70) / W, (Math.max(...ys) - Math.min(...ys) + 60) / H);
     const g = under.getContext('2d')!;
     const img = g.createImageData(under.width, under.height);
+    const dots = new Uint32Array(img.data.buffer);
     for (let j = 0; j < under.height; j++) for (let i = 0; i < under.width; i++) {
       const u = (i / ratio - W / 2) * scale + mx, v = (j / ratio - H / 2) * scale + my;
-      const color = COLORS[land.surface(u * c - v * s, v * c + u * s)];
-      img.data.set([color[0], color[1], color[2], 255], (j * under.width + i) * 4);
+      dots[j * under.width + i] = COLORS[land.surface(u * c - v * s, v * c + u * s)];
     }
     g.putImageData(img, 0, 0);
 

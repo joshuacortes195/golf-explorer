@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measuredAero, vacuum } from '../src/physics/aero.ts';
 import { rng } from '../src/course/practice.ts';
-import { humanSwing, landingZone, powerFor } from '../src/physics/aim.ts';
+import { fromLie, humanSwing, landingZone, powerFor } from '../src/physics/aim.ts';
 import { bounce, restitution } from '../src/physics/bounce.ts';
 import { PUBLISHED, swing, type Club } from '../src/physics/clubs.ts';
 import { BALL_MASS, BALL_RADIUS, DEG, GRAVITY, YARD } from '../src/physics/constants.ts';
@@ -197,13 +197,24 @@ describe('aiming', () => {
     const random = rng(5);
     let inside = 0;
     for (let i = 0; i < 400; i++) {
-      const at = landingSpot([0, 0, 0], humanSwing(iron, 1, NORTH, zone, random), flat, [3, 0, 0], 0.02);
+      const at = landingSpot([0, 0, 0], humanSwing(swing(iron, 1, NORTH), zone, random), flat, [3, 0, 0], 0.02);
       const x = at[0] - zone.middle[0], z = at[2] - zone.middle[2];
       const along = x * Math.sin(zone.heading) - z * Math.cos(zone.heading), across = x * Math.cos(zone.heading) + z * Math.sin(zone.heading);
       if ((along / zone.long) ** 2 + (across / zone.wide) ** 2 < 1) inside++;
     }
     expect(inside / 400).toBeGreaterThan(0.8);
     expect(inside / 400).toBeLessThan(0.92);
+  });
+
+  it('sends the ball off along the slope it lies on', () => {
+    const slope = 0.2, tilt = Math.atan(slope), level = swing(iron, 1, NORTH).launch, east = Math.PI / 2;
+    expect(fromLie(iron, 1, NORTH, [0, 0, 0], flat).launch).toBeCloseTo(level, 9);
+    expect(fromLie(iron, 1, east, [0, 0, 0], plane(slope, 0)).launch).toBeCloseTo(level + tilt, 9);
+    expect(fromLie(iron, 1, -east, [0, 0, 0], plane(slope, 0)).launch).toBeCloseTo(level - tilt, 9);
+    // north is minus z, so ground that rises toward minus z is uphill
+    expect(fromLie(iron, 1, NORTH, [0, 0, 0], plane(0, -slope)).launch).toBeCloseTo(level + tilt, 9);
+    // a low shot straight up a bank still gets off the ground
+    expect(landingZone([0, 0, 0], { ...iron, launch: 9 }, 1, east, plane(slope, 0), [0, 0, 0]).carry).toBeGreaterThan(80);
   });
 
   it('finds the power for a distance', () => {

@@ -62,7 +62,11 @@ export class Grass {
           q = vec3(q.x, q.y * size, q.z) * step(0.01, size);
           // the breeze
           q.xz += bend * bend * size * 0.35 * vec2(sin(time * 2.1 + p.x * 0.7), cos(time * 1.7 + p.y * 0.8));
-          vAt = vec3(p.x, groundAt(p) - 0.006, p.y) + q;
+          float y = groundAt(p);
+          // none on the beach or on cliffs
+          vec2 lean = abs(textureLod(slopeMap, uv, 0.0).rg - 0.502) * 2.0;
+          if (y < seaY + 5.0 || max(lean.x, lean.y) > 0.62) q = vec3(0.0);
+          vAt = vec3(p.x, y - 0.006, p.y) + q;
           vBend = bend;
           // colored and lit like the ground it grows from, a bit lighter toward the tip
           vec2 packed = (textureLod(slopeMap, uv, 0.0).rg - 0.502) * 2.0;

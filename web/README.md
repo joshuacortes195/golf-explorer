@@ -1,6 +1,8 @@
-# Golf Explorer, the web app
+# Golf Explorer
 
-Fly over a real golf course in 3D, stand on a tee, pick a club and hit a shot over the real ground. It's a static page: Vite, React, TypeScript and three.js. No backend, no keys, no accounts, and nothing gets requested from another site while it runs.
+![The 4th at Torrey Pines South from the air, with the green on top of the cliffs and the beach below](public/preview.jpg)
+
+Fly over real golf courses in 3D, built from public laser scans of the ground, then stand on the tee and play them. Los Verdes, Rancho Park and Torrey Pines South are in it, with hills and trees where the scan found them and a ball that flies on published wind tunnel and test range numbers.
 
 ```
 npm install
@@ -8,8 +10,14 @@ npm run dev        # http://localhost:4401
 npm test           # physics and ground tests
 npm run carry      # my carry distances next to the published ones
 npm run lint
-npm run build
+npm run build      # a plain static site in dist/
 ```
+
+It's Vite, React, TypeScript and three.js. No backend, no keys, no accounts, and nothing gets requested from another site while it runs. All paths are relative, so `dist/` works in any folder, like `/golf-explorer/` on GitHub Pages. The picture a shared link shows needs a full address: build with `SITE_URL=https://example.com/golf/` if the site lives somewhere else.
+
+## Links
+
+The address follows along, so copying it (or the share button) opens the same place again. `course` is the folder name, `hole` counts from 1, `view` is `fly`, `look` or `play`. A paused flyover adds `at`, from 0 to 1, and looking around adds `eye`: the spot (x and z in metres), turn, tilt and distance. Playing always starts from the tee.
 
 `?course=practice` opens a made up three hole course that gets built in the browser in the same format as the real ones. It's also what you get when there are no course files.
 
@@ -51,6 +59,8 @@ The test allows 5 percent. The 7 iron is the worst at 4.4, and most clubs land a
 
 The modeled clubs have modern lofts and the launch numbers are tour averages, so the carry doesn't come from the loft the bag shows.
 
+A swing follows the ground: on an uphill lie the ball leaves higher by the angle of the slope, on a downhill lie lower.
+
 The 56 degree wedge has no published row, so its launch numbers are my guess. The game's spread (the ellipse you see when aiming) and the speed you lose in rough and sand are game settings too.
 
 **Bounce** is Penner's model: soft turf dents, so the ball bounces as if off a small ramp. The test follows his printed formulas exactly. His paper also works one example out, and I couldn't get his numbers from his own formulas: I get 4.2 m/s at 42 degrees where he prints 4.34 m/s at 34.1. The real measured bounce was 5.1 m/s at 33 degrees. For balls that skim the ground I hold the ramp back, since nobody measured those.
@@ -64,7 +74,7 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 - the sun never moves, so every tree's shadow is painted once into a map of the course. Near the camera real shadows take over
 - the surface grid is a grid of squares, so path and green edges came out as stairs. While loading, each edge gets blurred along its own direction, which straightens it and keeps it sharp
 - a flagpole and a club shaft are thinner than one dot of the shadow picture, so the ground works their shadows out exactly instead
-- the land around the course uses the coarser `far` grids when the course file has them, and slides into the fine ground near the edge. The sea is a flat disc at sea level that goes out to the horizon
+- the land around the course uses the coarser `far` grids when the course file has them, and slides into the fine ground over 160 m. The two only agree at shared corners, up to 6.4 m apart in between, so the outside starts from the exact edge height and a test walks the whole edge looking for a step. The sea is a flat disc at sea level that goes out to the horizon
 - water mirrors the sky and walks along the reflected line to find trees
 - the club swings from two joints, the shoulders and the wrists, and the ball leaves at the moment the face gets there. If you asked your system for less motion the swing is skipped
 - shaders get built while the loading screen is up, or while you read the start screen, so the first swing doesn't stutter
@@ -72,7 +82,7 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 
 ## What isn't real
 
-What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree is a guess from its shape. Past the edge of the course, the shape of the land, the woods, the built up areas and the sea come from the `far` block when the file has one. The single trees and houses out there are made up. Without that block all of it is made up and fades into mist. The swing is made up too, it only shows the hit, and the physics never looks at it. The page says all this too, under the info button, with the scan's year and error read from the file.
+What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree is a guess from its shape. Past the edge of the course, the shape of the land, the woods, the built up areas and the sea come from the `far` block when the file has one. The single trees and houses out there are made up. Without that block all of it is made up and fades into mist. How cliffs, beaches and surf look is made up as well: anything steep and wild is painted as sandstone and anything within a few metres of sea level as sand. Small trees on faces steeper than 45 degrees get left out, the scan mostly sees the cliff there. The pins aren't the course's real ones. The swing is made up too, it only shows the hit, and the physics never looks at it. The page says all this too, under the info button, with the scan's year and error read from the file.
 
 ## Sources
 
@@ -84,4 +94,5 @@ What the course file measured is real: the ground, and where the trees are, how 
 - A. R. Penner, The physics of putting, Canadian Journal of Physics 80, 2002, for the stimpmeter speed, also through others that quote it
 - B. W. Holmes, Putting: how a golf ball and hole interact, American Journal of Physics 59, 1991, for the 1.6 m/s. I took the number from later papers that quote it
 - Ground: U.S. Geological Survey 3D Elevation Program. Holes and surfaces: © OpenStreetMap contributors, ODbL
+- Torrey Pines was scanned in 2014 and its map is newer than the 2019 rehab, so a few bunkers don't sit in a dip
 - Land around the course: USGS 3DEP heights and NLCD 2021 land cover, public domain. Sea level: NOAA tide gauges

@@ -2,6 +2,7 @@ import { holeLength } from '../course/format.ts';
 import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
 import { far, short, toPar } from '../game/words.ts';
+import { useEffect, useState } from 'react';
 import { Icon } from './icons.tsx';
 import { HoleMap } from './HoleMap.tsx';
 
@@ -46,9 +47,29 @@ export function HoleCard({ game }: { game: Game }) {
       </div>
       <nav className="tools" aria-label="Tools">
         <button type="button" className="button icon" aria-label="Courses and start screen" onClick={() => game.menu()}><Icon name="home" /></button>
+        <ShareButton game={game} />
         <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>
         <button type="button" className="button icon" aria-label="Settings" onClick={() => setState({ panel: 'settings' })}><Icon name="settings" /></button>
       </nav>
     </header>
+  );
+}
+
+// copies a link to exactly this view, and says so for two seconds
+function ShareButton({ game }: { game: Game }) {
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(''), 2200);
+    return () => clearTimeout(t);
+  }, [said]);
+  return (
+    <span className="share">
+      <button
+        type="button" className="button icon" aria-label="Share this view"
+        onClick={() => { void game.share().then((r) => setSaid(r === 'copied' ? 'Link copied' : r === 'failed' ? 'Copy it from the address bar' : '')); }}
+      ><Icon name="share" /></button>
+      <span className="share-note" role="status" data-on={said !== ''}>{said}</span>
+    </span>
   );
 }

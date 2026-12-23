@@ -10,6 +10,7 @@ const PATHS = {
   up: 'M10 15.5v-11M5 9l5-5 5 5',
   down: 'M10 4.5v11M5 11l5 5 5-5',
   list: 'M4 5.5h12M4 10h12M4 14.5h12',
+  share: 'M10 12.5v-9M6.5 6.5 10 3l3.5 3.5M6 9.5H4.5v7h11v-7H14',
   home: 'M3.5 9.5 10 4l6.5 5.5M5.5 8.5V16h9V8.5',
 };
 export type IconName = keyof typeof PATHS;

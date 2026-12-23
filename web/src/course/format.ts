@@ -11,7 +11,7 @@ export type CourseInfo = {
   surface: { file: string; cols: number; rows: number; cell: number };
   trees: { file: string; count: number };
   holes: Hole[];
-  lidar: { dataset: string; year: number | string; groundPointsPerM2: number; flown?: string[]; heldOutRmse?: { course?: number; greens?: number } };
+  lidar: { dataset: string; year: number | string; groundPointsPerM2: number; flown?: string[]; note?: string; heldOutRmse?: { course?: number; greens?: number } };
   credits: string[];
   // the real land around the course, coarser and much wider. older course files don't have it
   far?: {
@@ -21,7 +21,7 @@ export type CourseInfo = {
   } | null;
 };
 export type XZ = [number, number];
-export type Hole = { number: number; par: number; line: XZ[]; tee: XZ; pin: XZ; green: XZ[] };
+export type Hole = { number: number; par: number; line: XZ[]; tee: XZ; pin: XZ; green: XZ[]; pinSlope?: number };
 
 // a course with its grids loaded. made is true for the built in practice course
 export type Course = {

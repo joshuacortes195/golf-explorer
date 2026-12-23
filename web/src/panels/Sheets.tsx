@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { holeLength } from '../course/format.ts';
 import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
-import { far, toPar } from '../game/words.ts';
+import { commas, far, toPar } from '../game/words.ts';
 import { Slider } from '../ui/index.ts';
 import { Icon } from './icons.tsx';
 import { Credits } from './Menu.tsx';
@@ -63,6 +63,7 @@ function DataSheet({ game }: { game: Game }) {
             {held.length > 0 && <div><dt>Checked</dt><dd>against scan points left out on purpose: {held.join(', ')}</dd></div>}
             {typical && typical.empty > 0.001 && <div><dt>Filled in</dt><dd>{(typical.empty * 100).toFixed(1)}% had no ground points</dd></div>}
           </dl>
+          {lidar.note && <p>{lidar.note}</p>}
         </>
       )}
       {hasError && (
@@ -79,9 +80,10 @@ function DataSheet({ game }: { game: Game }) {
       )}
       <h3>What's approximate</h3>
       <ul>
-        {!made && <li>The course may have changed since the scan.</li>}
+        {!made && !lidar.note && <li>The course may have changed since the scan.</li>}
+        {!made && <li>The pins aren't the course's real ones. Those move all the time, so I put each one on a flat enough part of its green.</li>}
         {!made && <li>Fairway, green and bunker outlines are drawn by volunteers from photos, so the edges are only as good as the drawing.</li>}
-        <li>{trees.toLocaleString()} trees {made ? 'were scattered at random' : 'have measured spots, heights and widths. What kind of tree each one is, is a guess'}.</li>
+        <li>{commas(trees)} trees {made ? 'were scattered at random' : 'have measured spots, heights and widths. What kind of tree each one is, is a guess'}.</li>
         <li>{course?.far ? 'Past the edge of the course the hills, woods, towns and sea follow a rougher map. The single trees and houses out there are made up.' : 'Everything past the edge of the course is made up scenery.'}</li>
         <li>Flags get drawn up to three times too big and the ball bigger still, so you can find them from far away.</li>
         <li>The flight uses wind tunnel numbers for a golf ball. How the ball rolls in rough and sand is set by feel, and so is how much a shot can miss.</li>

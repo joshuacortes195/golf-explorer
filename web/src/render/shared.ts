@@ -34,6 +34,8 @@ export const shared = {
   aroundHalf: { value: new THREE.Vector2(1, 1) },
   // what's on the land around: r trees, g built up, b water
   farLand: { value: blank as THREE.Texture },
+  // height of the sea, far below everything when there's none
+  seaY: { value: -1e5 },
   // the made up part of the world fades into mist between these two distances past the course box
   mist: { value: new THREE.Vector2(40, 900) },
   // shadows of thin things, worked out exactly instead of drawn: two ends each, with the thickness in w. zero is unused
@@ -61,6 +63,7 @@ uniform highp sampler2D heightMap;
 uniform highp sampler2D farMap;
 uniform vec4 heightInfo; // cols, rows, cell, height of the made up land around it
 uniform vec4 farInfo; // cols, rows, cell, 1 when there is a map
+uniform float seaY;
 #ifndef HALF_SIZE
 #define HALF_SIZE
 uniform vec2 halfSize;
@@ -85,7 +88,9 @@ float groundAt(vec2 p) {
   if (out_ <= 0.0) return h;
   if (farInfo.w < 0.5) return mix(h, hillsAt(p), smoothstep(0.0, 900.0, out_));
   float there = gridAt(farMap, farInfo.xyz, p);
-  return there + (h - gridAt(farMap, farInfo.xyz, inside)) * (1.0 - smoothstep(0.0, 160.0, out_));
+  // over the sea it settles much sooner, or the beach would stick out into the water
+  float ease = mix(160.0, 70.0, smoothstep(0.0, 3.0, seaY - there));
+  return there + (h - gridAt(farMap, farInfo.xyz, inside)) * (1.0 - smoothstep(0.0, ease, out_));
 }
 `;
 

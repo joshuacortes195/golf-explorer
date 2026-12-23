@@ -74,7 +74,7 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
       // squeezed so gentle slopes, most of a golf course, get most of the steps
       vec2 packed = sign(s) * sqrt(min(abs(s) / 2.0, 1.0));
       gl_FragColor = vec4(packed * 0.5 + 0.5, clamp(hollow * 0.8 + 0.5, 0.0, 1.0), 1.0);
-    }`, { heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo });
+    }`, { heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo, seaY: shared.seaY });
   slope.texture.anisotropy = 1;
   shared.slopeMap.value = slope.texture;
 
@@ -271,7 +271,7 @@ function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, 
   const flat = new THREE.Vector2(-SUN.x, -SUN.z).normalize();
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo,
+      heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo, seaY: shared.seaY,
       away: { value: flat }, reach: { value: Math.hypot(SUN.x, SUN.z) / SUN.y }, mode: { value: 0 }, extent: { value: reach },
     },
     vertexShader: /* glsl */ `

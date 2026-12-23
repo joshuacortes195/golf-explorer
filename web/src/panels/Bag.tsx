@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import type { Game } from '../game/game.ts';
 import { useGame } from '../game/store.ts';
 import { onShow } from '../game/bag.ts';
-import { far } from '../game/words.ts';
+import { commas, far } from '../game/words.ts';
 import { Icon } from './icons.tsx';
 
 // the club viewer: one club at a time in the studio, what it is, and a row to pick another. drag spins it, scroll or pinch zooms
@@ -82,7 +82,7 @@ export function Bag({ game }: { game: Game }) {
           {spec && <div><dt>{item.model === 'ball' ? 'Width' : 'Length'}</dt><dd>{item.model === 'ball' ? `${(spec.length * 1000).toFixed(1)} mm` : `${(spec.length / 0.0254).toFixed(1)} in`}</dd></div>}
           {item.carry > 0 && <div><dt>Carries</dt><dd>{far(item.carry, yards)}</dd></div>}
           {item.club && item.club.speed > 0 && <div><dt>Ball speed</dt><dd>{item.club.speed} mph</dd></div>}
-          {item.club && item.club.speed > 0 && <div><dt>Spin</dt><dd>{item.club.spin.toLocaleString()} rpm</dd></div>}
+          {item.club && item.club.speed > 0 && <div><dt>Spin</dt><dd>{commas(item.club.spin)} rpm</dd></div>}
         </dl>
         {item.note && <p className="bag-note">{item.note}</p>}
         <div className="row bag-buttons">

@@ -15,6 +15,8 @@ export class Land implements Ground {
   readonly halfZ: number;
   // the land around as metres, sea floor pushed under the water. null when the course file has none
   readonly farMap: Float32Array | null = null;
+  // sea level in metres, null when there's no sea near
+  readonly sea: number | null;
   // raw heights as metres
   private readonly raw: Float32Array;
   // trees sorted into 16 m squares so a ball only checks the ones next to it
@@ -33,6 +35,10 @@ export class Land implements Ground {
     this.raw = raw;
     this.heights = smooth(raw, cols, rows);
     const { far } = course.info;
+    const level = this.sea = (course.far && far?.seaLevel) ?? null;
+    // sea inside the course's box is flat at sea level in the file. the drawn ground ducks under there, or it would flicker
+    // through the sea's own sheet
+    if (level !== null) for (let i = 0; i < raw.length; i++) if (raw[i] < level + 0.06) this.heights[i] = level - 3;
     if (far && course.far) {
       const { heights: fh, land } = course.far;
       const g = far.height, l = far.land, sea = far.seaLevel;
@@ -69,8 +75,18 @@ export class Land implements Ground {
     return what === 0 ? sum : sum / cell;
   }
 
+  // ground height anywhere. past the edge it starts from the exact edge height and settles into the coarser map of the land around
+  // over 160 m, the same steps as groundAt in shared.ts, so there's never a gap. the sea counts as solid at its own level
   height(x: number, z: number): number {
-    return this.sheet(x, z, 0);
+    const h = this.sheet(x, z, 0);
+    const ix = clamp(x, -this.halfX, this.halfX), iz = clamp(z, -this.halfZ, this.halfZ);
+    if (!this.farMap || (ix === x && iz === z)) return h;
+    const there = this.farHeight(x, z);
+    // settles much sooner over the sea, or the beach would stick out into the water
+    const deep = clamp(((this.sea ?? -1e5) - there) / 3, 0, 1);
+    const ease = 160 - 90 * deep * deep * (3 - 2 * deep);
+    const t = Math.min(1, Math.hypot(x - ix, z - iz) / ease);
+    return Math.max(this.sea ?? -Infinity, there + (h - this.farHeight(ix, iz)) * (1 - t * t * (3 - 2 * t)));
   }
 
   normal(x: number, z: number): Vec3 {
@@ -80,7 +96,8 @@ export class Land implements Ground {
   surface(x: number, z: number): SurfaceId {
     const s = this.course.info.surface;
     const i = Math.floor(x / s.cell + s.cols / 2), j = Math.floor(z / s.cell + s.rows / 2);
-    if (i < 0 || j < 0 || i >= s.cols || j >= s.rows) return Surface.Outside;
+    // past the edge everything is out of bounds, except that the sea is still water
+    if (i < 0 || j < 0 || i >= s.cols || j >= s.rows) return this.sea !== null && this.farLand(x, z) === 3 && this.height(x, z) < this.sea + 0.5 ? Surface.Water : Surface.Outside;
     const v = this.course.surface[j * s.cols + i];
     return v <= 8 ? (v as SurfaceId) : Surface.Rough;
   }

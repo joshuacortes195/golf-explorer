@@ -117,6 +117,8 @@ export class Trees {
     for (let i = 0; i < t.length; i += 5) {
       const tall = t[i + 3], r = t[i + 4];
       if (!(tall > 1.5) || !(r > 0.3)) continue;
+      // on a face steeper than 45 degrees the scan mostly sees the cliff itself, not a tree
+      if (tall < 8 && land.normal(t[i], t[i + 1])[1] < 0.7) continue;
       // which kind of tree it is isn't in the data. tall and narrow gets drawn as a conifer, the rest as broadleaf
       const slim = r / tall;
       const cone = slim < 0.17 ? rand() < 0.8 : slim < 0.22 && rand() < 0.3;

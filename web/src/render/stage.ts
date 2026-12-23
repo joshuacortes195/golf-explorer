@@ -14,6 +14,7 @@ import { Rig } from './rig.ts';
 import { SUN, noiseTexture, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
 import { Studio } from './studio.ts';
+import { wave } from './flag.ts';
 import { Terrain, groundY } from './terrain.ts';
 import { Trees } from './trees.ts';
 
@@ -51,6 +52,7 @@ export class Stage {
   private readonly around = new THREE.Group();
   private readonly grass = new Grass();
   private readonly props = new THREE.Group();
+  private readonly breeze = { value: 0.5 };
   private readonly flags: { object: THREE.Object3D; at: THREE.Vector3 }[] = [];
   private readonly trail = new Ribbon(1400, 0xffffff, 2.2, { fade: true });
   private readonly aimLine = new Ribbon(400, 0xfff6dc, 1.6, { dash: 9 });
@@ -62,6 +64,7 @@ export class Stage {
   // the club viewer, made the first time it opens. it borrows the same canvas
   private studio: Studio | null = null;
   private inStudio = false;
+  private sharpen = 0;
   private shot: { path: PathPoint[]; t: number; at: number; landT: number; done: () => void } | null = null;
   private readonly shadowTarget: THREE.WebGLRenderTarget;
   private readonly shadowCamera = new THREE.OrthographicCamera(-SHADOW_REACH, SHADOW_REACH, SHADOW_REACH, -SHADOW_REACH, 1, 400);
@@ -153,6 +156,7 @@ export class Stage {
     if (this.terrain) this.scene.remove(this.terrain.mesh);
     if (this.trees) this.scene.remove(this.trees.group);
     this.land = land;
+    shared.seaY.value = land.sea ?? -1e5;
     this.maps = bakeMaps(this.renderer, land, course.trees, this.phone);
     this.terrain = new Terrain(land, this.maps.error);
     this.trees = new Trees(this.renderer, land, this.phone);
@@ -160,8 +164,7 @@ export class Stage {
     this.scene.add(this.terrain.mesh, this.trees.group);
     this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.around.clear();
-    const sea = land.farMap ? course.info.far?.seaLevel : null;
-    if (typeof sea === 'number') this.around.add(buildSea(sea));
+    if (land.sea !== null) this.around.add(buildSea(land.sea));
     const town = buildTown(land, this.phone);
     if (town) this.around.add(town);
     this.rig.ground = (x, z) => groundY(land, x, z);
@@ -186,7 +189,7 @@ export class Stage {
       const f = flag.object.clone();
       f.position.copy(at);
       // only the cloth goes in the shadow picture. the pole is far too thin for it and gets an exact shadow instead
-      f.traverse((o) => { if (o.name === 'cloth') o.layers.enable(1); });
+      f.traverse((o) => { if (o.name === 'cloth') { o.layers.enable(1); o.traverse((m) => { if (m instanceof THREE.Mesh) { m.layers.enable(1); wave(m.material as THREE.Material, this.breeze); } }); } });
       this.flags.push({ object: f, at });
       const c = cup.clone();
       const [nx, ny, nz] = land.normal(x, z);
@@ -204,6 +207,13 @@ export class Stage {
         this.props.add(m);
       }
     }
+  }
+
+  // turns the flags with the wind and makes them flap harder the more it blows. way is where it blows to, clockwise from north
+  setWind(speed: number, way: number) {
+    this.breeze.value = 0.25 + Math.min(1, speed / 8);
+    for (const f of this.flags) f.object.rotation.y = Math.PI / 2 - way;
+    this.shadowStale = true;
   }
 
   setHole(hole: Hole) {
@@ -288,12 +298,33 @@ export class Stage {
     this.studio ??= new Studio(this.renderer);
     this.studio.still = this.still;
     await this.studio.show(name);
+    // draws it once into a single hidden pixel, so the first real look at it has nothing left to set up
+    if (this.inStudio || !this.raf) return;
+    this.hiddenPixel(this.studio.scene, this.studio.camera);
   }
 
   // builds one club's shaders for the course, so changing clubs doesn't freeze a frame
   async readyClub(name: string) {
     const { object } = await loadModel(name);
     await this.renderer.compileAsync(object, this.rig.camera, this.scene);
+    if (this.inStudio || this.shot) return;
+    // the last bit of setup only happens on a real draw, so it gets one with everything but the lights hidden
+    const copy = object.clone();
+    copy.traverse((o) => { o.frustumCulled = false; });
+    const rest = this.scene.children.filter((o) => o.visible && !(o instanceof THREE.Light));
+    for (const o of rest) o.visible = false;
+    this.scene.add(copy);
+    this.hiddenPixel(this.scene, this.rig.camera);
+    this.scene.remove(copy);
+    for (const o of rest) o.visible = true;
+  }
+
+  // draws something into a single pixel in the corner. the next real frame covers it before anyone sees
+  private hiddenPixel(scene: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.render(scene, camera);
+    this.renderer.setScissorTest(false);
   }
 
   // opens the club viewer on one club, or closes it with null. it's a light scene, so it gets drawn at full sharpness
@@ -304,9 +335,14 @@ export class Stage {
     }
     if (on === this.inStudio) return;
     this.inStudio = on;
-    // only when it changes, making the canvas over again costs a frame or two
-    const ratio = on ? Math.min(2, window.devicePixelRatio) : Math.min(window.devicePixelRatio, LEVELS[this.level].pixel);
-    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    // making the canvas over again costs a frame or two, so the bag opens as it is and sharpens a moment later
+    clearTimeout(this.sharpen);
+    const resize = () => {
+      const ratio = Math.min(window.devicePixelRatio, on ? 2 : LEVELS[this.level].pixel);
+      if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    };
+    if (on) this.sharpen = window.setTimeout(resize, 500);
+    else resize();
     this.settle();
   }
   get viewer() { return this.inStudio ? this.studio : null; }

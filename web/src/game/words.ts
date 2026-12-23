@@ -5,6 +5,9 @@ export const far = (m: number, yards: boolean) => `${Math.round(yards ? m / YARD
 // short distances, for putts
 export const short = (m: number, yards: boolean) => (yards ? `${Math.round(m / 0.3048)} ft` : `${m.toFixed(1)} m`);
 
+// 7,097 with its comma. the browser's own formatter takes 20 to 40 ms the first time it's used, enough to feel
+export const commas = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+
 // what golfers call a score
 export function scoreName(strokes: number, par: number): string {
   if (strokes === 1) return 'Hole in one';

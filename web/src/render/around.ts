@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Land } from '../course/land.ts';
 import { Surface } from '../physics/ground.ts';
 import { rng } from '../course/practice.ts';
-import { LIGHT_GLSL, shared } from './shared.ts';
+import { HEIGHT_GLSL, LIGHT_GLSL, shared } from './shared.ts';
 import { groundY } from './terrain.ts';
 
 // the sea: one flat round sheet out past the horizon, at the real sea level
@@ -27,8 +27,9 @@ export function buildSea(level: number): THREE.Mesh {
       }`,
     fragmentShader: /* glsl */ `
       #include <common>
-      uniform sampler2D noiseMap, farLand; uniform samplerCube skyMap; uniform float time; uniform vec4 farInfo;
+      uniform sampler2D noiseMap, farLand; uniform samplerCube skyMap; uniform float time;
       varying vec3 vAt;
+      ${HEIGHT_GLSL}
       ${LIGHT_GLSL}
       void main() {
         vec3 to = vAt - cameraPosition;
@@ -47,7 +48,7 @@ export function buildSea(level: number): THREE.Mesh {
         // rough water never gets as mirror like as the plain formula says, waves tilt toward you
         float shine = 0.02 + 0.55 * pow(1.0 - max(dot(look, n), 0.0), 5.0);
         // paler and greener close to the shore
-        vec4 land = texture2D(farLand, p / (farInfo.xy * farInfo.z) + 0.5, 2.5);
+        vec4 land = textureLod(farLand, p / (farInfo.xy * farInfo.z) + 0.5, 2.0);
         float shore = 1.0 - land.b;
         vec2 edge = abs(p) / (farInfo.xy * farInfo.z * 0.5);
         shore *= 1.0 - smoothstep(0.9, 1.0, max(edge.x, edge.y));
@@ -55,7 +56,27 @@ export function buildSea(level: number): THREE.Mesh {
         vec3 color = mix(deep * (skyColor * 0.9 + sunColor * 0.32), sky, shine);
         // a line of surf where the sea meets land
         float surf = smoothstep(0.42, 0.62, shore + (wave.x + chop.y) * 0.25 + 0.05 * sin(time * 0.6 + p.x * 0.02));
-        color = mix(color, vec3(0.75, 0.78, 0.78), surf * 0.55);
+        // up close it finds the real waterline: walks toward land until the ground comes up, then halves the gap a few times
+        // the coarse map can be off by a few cells here, so it only gives the direction, blurred wide
+        if (d < 1800.0 && textureLod(farLand, p / (farInfo.xy * farInfo.z) + 0.5, 4.0).b < 0.995) {
+          vec2 texel = vec2(120.0) / (farInfo.xy * farInfo.z), mapAt = p / (farInfo.xy * farInfo.z) + 0.5;
+          vec2 to_ = -vec2(textureLod(farLand, mapAt + vec2(texel.x, 0.0), 3.0).b - textureLod(farLand, mapAt - vec2(texel.x, 0.0), 3.0).b,
+            textureLod(farLand, mapAt + vec2(0.0, texel.y), 3.0).b - textureLod(farLand, mapAt - vec2(0.0, texel.y), 3.0).b);
+          float far_ = 1e3;
+          if (dot(to_, to_) > 1e-7) {
+            to_ = normalize(to_);
+            float a = 0.0, b = 6.0;
+            for (int i = 0; i < 5; i++) { if (groundAt(p + to_ * b) > vAt.y) { far_ = b; break; } a = b; b *= 1.7; }
+            if (far_ < 1e3) { for (int i = 0; i < 4; i++) { float m = 0.5 * (a + b); if (groundAt(p + to_ * m) > vAt.y) b = m; else a = m; } far_ = b; }
+          }
+          // foam at the edge and two or three lines of breakers rolling in
+          float line = fract(far_ / 19.0 + time * 0.055 + swell.x * 2.4);
+          float roll = smoothstep(0.62, 0.93, line) * (1.0 - smoothstep(0.93, 1.0, line)) * (1.0 - smoothstep(18.0, 50.0, far_)) * smoothstep(-0.12, 0.12, wave.x + chop.x * 0.8 + 0.08);
+          float wash = 1.0 - smoothstep(1.5, 6.0, far_ + chop.y * 9.0);
+          surf = mix(max(roll, wash) * 1.5, surf, smoothstep(900.0, 1800.0, d));
+          color = mix(color, vec3(0.045, 0.190, 0.180), 0.45 * (1.0 - smoothstep(0.0, 60.0, far_)) * (1.0 - smoothstep(900.0, 1800.0, d)));
+        }
+        color = mix(color, vec3(0.75, 0.78, 0.78), clamp(surf, 0.0, 1.5) * 0.55);
         // the sun's glitter road
         color += sunColor * pow(max(dot(normalize(reflect(-look, normalize(vec3(tilt.x * 1.6, 1.0, tilt.y * 1.6)))), sunDir), 0.0), 260.0) * 1.3;
         // a sea haze that never quite hides the horizon
@@ -79,13 +100,27 @@ export function buildTown(land: Land, phone: boolean): THREE.Mesh | null {
   const rand = rng(41);
   const spots: number[][] = [];
   const reach = 1900;
+  // no made up house within 30 m of the course itself
+  const golfNear = (x: number, z: number) => {
+    for (const [i, j] of [[0, 0], [-30, 0], [30, 0], [0, -30], [0, 30], [-21, -21], [21, 21], [-21, 21], [21, -21]]) if (land.surface(x + i, z + j) < Surface.Outside) return true;
+    return false;
+  };
+  // most of the ground 40 m around has to be built up too
+  const built = (x: number, z: number) => {
+    let n = 0;
+    for (const [i, j] of [[-40, 0], [40, 0], [0, -40], [0, 40], [-28, -28], [28, 28], [-28, 28], [28, -28]]) if (land.farLand(x + i, z + j) === 2) n++;
+    return n >= 6;
+  };
   for (let z = -land.halfZ - reach; z < land.halfZ + reach; z += 27) for (let x = -land.halfX - reach; x < land.halfX + reach; x += 21) {
     const r = rand(), a = rand(), b = rand(), c = rand();
     if (land.farLand(x, z) !== 2 || r < 0.18) continue;
     // on the course's own box only where the course map says it isn't golf
     const over = Math.max(Math.abs(x) - land.halfX, Math.abs(z) - land.halfZ);
-    if (over < 0 && land.surface(x, z) !== Surface.Outside) continue;
+    if (over < 30 && golfNear(x, z)) continue;
     const px = x + (a - 0.5) * 5, pz = z + (b - 0.5) * 6;
+    // nobody builds on a steep bank, and a thin sliver of town on the map is mostly a road
+    const tilt = Math.max(Math.abs(groundY(land, px + 9, pz) - groundY(land, px - 9, pz)), Math.abs(groundY(land, px, pz + 9) - groundY(land, px, pz - 9))) / 18;
+    if (tilt > 0.3 || !built(px, pz)) continue;
     spots.push([px, groundY(land, px, pz), pz, 9 + 5 * a, 10 + 6 * b, 3.4 + (c > 0.93 ? 5 : 2.6 * b), c, Math.max(0, over)]);
   }
   if (!spots.length) return null;

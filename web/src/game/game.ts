@@ -1,13 +1,14 @@
 import { listCourses, loadCourse, holeLength, type Course, type Hole } from '../course/format.ts';
 import { Land } from '../course/land.ts';
 import { practiceCourse } from '../course/practice.ts';
-import { humanSwing, landingZone, powerFor, type LandingZone } from '../physics/aim.ts';
+import { fromLie, humanSwing, landingZone, powerFor, type LandingZone } from '../physics/aim.ts';
 import { BAG, isPutter } from '../physics/clubs.ts';
 import { SURFACE_NAMES, Surface, type SurfaceId } from '../physics/ground.ts';
 import { playShot, puttSpeed } from '../physics/shot.ts';
 import type { Vec3 } from '../physics/vec.ts';
 import { infos, nearest } from '../render/models.ts';
 import { Stage } from '../render/stage.ts';
+import { readPlace, writePlace, type Place } from './link.ts';
 import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
 import { far, scoreName, short } from './words.ts';
 
@@ -31,6 +32,10 @@ export class Game {
   private round = 0;
   // when the distance to the pin was last shown, ten times a second is plenty while a ball flies
   private told = 0;
+  // the address only follows along after the first load, and only when it was the same twice in a row
+  private linking = false;
+  private linkedAt = 0;
+  private nextLink = '';
 
   constructor(canvas: HTMLCanvasElement, still: boolean) {
     this.stage = new Stage(canvas, still);
@@ -43,6 +48,8 @@ export class Game {
     };
   }
 
+  // how far to the pin along the line of the hole. the line itself ends in the middle of the green
+  private alongTo(h: Hole) { return holeLength({ ...h, line: [...h.line.slice(0, -1), h.pin] }); }
   private get hole(): Hole | undefined { return this.course?.info.holes[getState().hole]; }
   private get club() { return BAG[getState().club]; }
   private get wind(): Vec3 {
@@ -53,10 +60,72 @@ export class Game {
   // first load: the list of courses, then the first one
   async open() {
     const courses = await listCourses();
-    const asked = new URLSearchParams(location.search).get('course');
+    const place = readPlace(location.search);
+    const asked = place.course;
     if (!courses.length || asked === 'practice') courses.push({ id: 'practice', name: 'Practice Course', place: 'Made up, not a real place' });
     setState({ courses });
-    await this.load(courses.find((c) => c.id === asked)?.id ?? courses[0].id);
+    const known = courses.find((c) => c.id === asked);
+    await this.load(known?.id ?? courses[0].id);
+    if (known || !asked) this.goTo(place);
+    this.linking = true;
+  }
+
+  // opens the hole and view a link asked for
+  private goTo({ hole, view, at, eye }: Place) {
+    if (hole === null || getState().screen !== 'menu' || !this.course?.info.holes[hole]) return;
+    if (view === 'play') { this.play(hole); return; }
+    this.explore(view, hole);
+    const { rig } = this.stage;
+    if (view === 'fly' && at !== null) this.scrub(at);
+    if (view === 'orbit' && eye) {
+      rig.focus.set(eye[0], rig.ground(eye[0], eye[1]), eye[1]);
+      [, , rig.yaw, rig.pitch, rig.distance] = eye;
+    }
+    rig.snap();
+  }
+
+  // the address for what's on the screen right now
+  private place(): Place {
+    const s = getState(), { rig } = this.stage;
+    return {
+      course: s.course?.id ?? null,
+      hole: s.screen === 'explore' || s.screen === 'play' ? s.hole : null,
+      view: s.screen === 'play' ? 'play' : s.mode,
+      // a flyover that's running or done opens from the start
+      at: s.flying || s.flown >= 1 || s.flown === 0 ? null : s.flown,
+      eye: [rig.focus.x, rig.focus.z, rig.yaw, rig.pitch, rig.distance],
+    };
+  }
+
+  // keeps the address and the tab's name up to date. looks twice a second and only writes once the view holds still, browsers
+  // stop listening to pages that change it all the time
+  private keepLink() {
+    const now = performance.now();
+    if (!this.linking || now - this.linkedAt < 500) return;
+    this.linkedAt = now;
+    const s = getState();
+    if (s.screen === 'loading') return;
+    const next = writePlace(this.place());
+    if (next === this.nextLink && next !== location.search) history.replaceState(null, '', next + location.hash);
+    this.nextLink = next;
+    const title = s.course ? `${s.screen === 'menu' ? '' : `Hole ${s.course.holes[s.hole].number}, `}${s.course.name} | Golf Explorer` : 'Golf Explorer';
+    if (document.title !== title) document.title = title;
+  }
+
+  // hands the link to the phone's share sheet, or copies it. says how it went
+  async share(): Promise<'shared' | 'copied' | 'failed'> {
+    const url = location.origin + location.pathname + writePlace(this.place());
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: document.title, url });
+        return 'shared';
+      }
+      await navigator.clipboard.writeText(url);
+      return 'copied';
+    } catch (e) {
+      // closing the share sheet isn't a problem
+      return e instanceof DOMException && e.name === 'AbortError' ? 'shared' : 'failed';
+    }
   }
 
   async load(id: string) {
@@ -132,7 +201,7 @@ export class Game {
     this.stage.setHole(h);
     this.stage.hideBall();
     rig.bottom = 0;
-    setState({ screen: 'explore', mode, hole, busy: false, note: null, panel: null, holed: false, toPin: holeLength(h) });
+    setState({ screen: 'explore', mode, hole, busy: false, note: null, panel: null, holed: false, toPin: this.alongTo(h) });
     if (mode === 'fly') {
       rig.fly();
       setState({ flying: rig.playing, flown: rig.flown });
@@ -169,6 +238,7 @@ export class Game {
       screen: 'play', hole, strokes: 0, holed: false, busy: false, note: null, panel: null, lift: false,
       wind: Math.round(windMax * Math.random() * 10) / 10, windWay: Math.random() * Math.PI * 2,
     });
+    this.stage.setWind(getState().wind, getState().windWay);
     this.address(true);
     this.stage.rig.snap();
   }
@@ -184,7 +254,8 @@ export class Game {
     // aims at the pin, or down the fairway when the hole bends and the pin is out of reach
     let aim = h.pin;
     if (toPin > 235) {
-      const near = h.line.map((p) => ({ p, d: Math.hypot(p[0] - h.pin[0], p[1] - h.pin[1]), b: Math.hypot(p[0] - x, p[1] - z) }));
+      // the last point is the middle of the green, the pin takes its place
+      const near = h.line.slice(0, -1).map((p) => ({ p, d: Math.hypot(p[0] - h.pin[0], p[1] - h.pin[1]), b: Math.hypot(p[0] - x, p[1] - z) }));
       aim = near.find(({ d, b }) => d < toPin - 60 && b > 110)?.p ?? h.pin;
     }
     this.heading = Math.atan2(aim[0] - x, -(aim[1] - z));
@@ -242,6 +313,7 @@ export class Game {
   tick() {
     const s = getState();
     const { rig } = this.stage;
+    this.keepLink();
     if (s.screen === 'explore' && s.mode === 'fly' && Math.abs(rig.flown - s.flown) > 0.004) setState({ flown: rig.flown });
     if (s.screen !== 'play') return;
     rig.heading = this.heading;
@@ -280,7 +352,7 @@ export class Game {
     this.stage.rig.lift = 0;
     const club = this.club;
     const launch = this.zone && !isPutter(club)
-      ? humanSwing(club, s.power * this.lieShare(), this.heading, this.zone, Math.random)
+      ? humanSwing(fromLie(club, s.power * this.lieShare(), this.heading, this.ball, land), this.zone, Math.random)
       : { speed: puttSpeed(s.power * this.maxPutt(), s.stimp), launch: 0, spin: 0, heading: this.heading };
     const shot = playShot(this.ball, launch, land, { wind: isPutter(club) ? [0, 0, 0] : this.wind, stimp: s.stimp, hole: h.pin });
     await this.stage.swing(isPutter(club), s.power);
@@ -329,7 +401,8 @@ export class Game {
     for (let d = 2; d < l; d += 1) {
       const x = edge[0] + (dx / l) * d, z = edge[2] + (dz / l) * d;
       const s = land.surface(x, z);
-      if (s !== Surface.Water && s !== Surface.Outside && s !== Surface.Bunker) return [x, land.height(x, z), z];
+      // not on a cliff face either
+      if (s !== Surface.Water && s !== Surface.Outside && s !== Surface.Bunker && land.normal(x, z)[1] > 0.93) return [x, land.height(x, z), z];
     }
     return this.ball;
   }

@@ -110,6 +110,11 @@ a { color: inherit; text-underline-offset: 3px; }
 .play-facts dt { font-size: 12px; color: var(--muted); }
 .play-facts dd { font-weight: 600; white-space: nowrap; }
 .tools { position: absolute; top: 0; right: 0; display: flex; gap: 8px; }
+/* the little "link copied" line under the share button */
+.share { position: relative; display: block; }
+.share-note { position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; padding: 7px 11px; border-radius: 8px; background: var(--ink); color: #fffdf6; font-size: 13px; opacity: 0; transition: opacity 0.16s ease-out; pointer-events: none; }
+.share-note[data-on='true'] { opacity: 1; }
+.share-note:empty { padding: 0; }
 .tools .button { box-shadow: 0 1px 2px rgba(10, 20, 14, 0.18), 0 6px 18px rgba(10, 20, 14, 0.14); border-color: transparent; }
 .hole-map { position: relative; overflow: hidden; border: 3px solid var(--paper); box-sizing: content-box; }
 .hole-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
