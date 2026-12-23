@@ -1,0 +1,151 @@
+[
+  {
+    "name": "driver",
+    "file": "driver.glb",
+    "loft": 10.5,
+    "lie": 60,
+    "length": 1.1557,
+    "faceCenter": [
+      0.0125,
+      -1.1396,
+      0.0316
+    ],
+    "triangles": 9098,
+    "bytes": 264976
+  },
+  {
+    "name": "wood3",
+    "file": "wood3.glb",
+    "loft": 16.5,
+    "lie": 57,
+    "length": 1.0922,
+    "faceCenter": [
+      0.0103,
+      -1.0899,
+      0.0322
+    ],
+    "triangles": 8300,
+    "bytes": 205352
+  },
+  {
+    "name": "hybrid4",
+    "file": "hybrid4.glb",
+    "loft": 21,
+    "lie": 60.5,
+    "length": 1.016,
+    "faceCenter": [
+      0.0095,
+      -1.013,
+      0.0348
+    ],
+    "triangles": 8046,
+    "bytes": 200472
+  },
+  {
+    "name": "iron5",
+    "file": "iron5.glb",
+    "loft": 21,
+    "lie": 61.3,
+    "length": 0.9715,
+    "faceCenter": [
+      -0.007,
+      -0.9716,
+      0.0416
+    ],
+    "triangles": 7614,
+    "bytes": 182428
+  },
+  {
+    "name": "iron7",
+    "file": "iron7.glb",
+    "loft": 27,
+    "lie": 62.5,
+    "length": 0.9398,
+    "faceCenter": [
+      -0.0082,
+      -0.9397,
+      0.042
+    ],
+    "triangles": 7652,
+    "bytes": 184584
+  },
+  {
+    "name": "iron9",
+    "file": "iron9.glb",
+    "loft": 36,
+    "lie": 63.5,
+    "length": 0.9144,
+    "faceCenter": [
+      -0.0098,
+      -0.915,
+      0.0422
+    ],
+    "triangles": 7572,
+    "bytes": 182848
+  },
+  {
+    "name": "wedge56",
+    "file": "wedge56.glb",
+    "loft": 56,
+    "lie": 64,
+    "length": 0.889,
+    "faceCenter": [
+      -0.0123,
+      -0.8909,
+      0.0414
+    ],
+    "triangles": 6894,
+    "bytes": 165000
+  },
+  {
+    "name": "putter",
+    "file": "putter.glb",
+    "loft": 3.5,
+    "lie": 70,
+    "length": 0.8636,
+    "faceCenter": [
+      0.0085,
+      -0.8528,
+      0.0082
+    ],
+    "triangles": 5860,
+    "bytes": 149184
+  },
+  {
+    "name": "ball",
+    "file": "ball.glb",
+    "loft": null,
+    "lie": null,
+    "length": 0.0427,
+    "triangles": 2208,
+    "bytes": 292728
+  },
+  {
+    "name": "ball_high",
+    "file": "ball_high.glb",
+    "loft": null,
+    "lie": null,
+    "length": 0.0427,
+    "triangles": 33708,
+    "bytes": 608112
+  },
+  {
+    "name": "tee",
+    "file": "tee.glb",
+    "loft": null,
+    "lie": null,
+    "length": 0.0698,
+    "top": 0.0381,
+    "triangles": 840,
+    "bytes": 19928
+  },
+  {
+    "name": "flag",
+    "file": "flag.glb",
+    "loft": null,
+    "lie": null,
+    "length": 2.1336,
+    "triangles": 1552,
+    "bytes": 37692
+  }
+]
