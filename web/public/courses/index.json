@@ -1,0 +1,17 @@
+[
+ {
+  "id": "los-verdes",
+  "name": "Los Verdes Golf Course",
+  "place": "Rancho Palos Verdes, California"
+ },
+ {
+  "id": "rancho-park",
+  "name": "Rancho Park Golf Course",
+  "place": "Los Angeles, California"
+ },
+ {
+  "id": "torrey-pines-south",
+  "name": "Torrey Pines South Course",
+  "place": "San Diego, California"
+ }
+]

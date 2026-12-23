@@ -1,0 +1,209 @@
+{
+ "id": "rancho-park",
+ "survey": {
+  "dataset": "CA_LosAngeles_1_B23",
+  "box": [
+   "CA_LosAngeles_1_B23",
+   369593,
+   3767946,
+   1360,
+   1320
+  ],
+  "tiles": 961,
+  "megabytes": 197.1,
+  "classes": {
+   "1": 15285865,
+   "2": 15417019,
+   "7": 17297,
+   "18": 306
+  },
+  "days": {
+   "2023-10-15": 30702884
+  }
+ },
+ "mapSlide": {
+  "east": 1.5,
+  "south": 0.5,
+  "scoreAtBest": 0.1248,
+  "scoreAtZero": 0.1033,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 715137,
+   "rmse": 0.0233,
+   "bias": -0.0,
+   "medianAbs": 0.0069,
+   "p95Abs": 0.0312
+  },
+  "course": {
+   "points": 283362,
+   "rmse": 0.0133,
+   "bias": -0.0,
+   "medianAbs": 0.0062,
+   "p95Abs": 0.0227
+  },
+  "green": {
+   "points": 9294,
+   "rmse": 0.0084,
+   "bias": 0.0007,
+   "medianAbs": 0.0052,
+   "p95Abs": 0.0157
+  },
+  "fairway": {
+   "points": 139977,
+   "rmse": 0.009,
+   "bias": -0.0002,
+   "medianAbs": 0.0054,
+   "p95Abs": 0.0169
+  },
+  "bunker": {
+   "points": 5347,
+   "rmse": 0.0236,
+   "bias": 0.0079,
+   "medianAbs": 0.011,
+   "p95Abs": 0.0512
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 33819,
+   "rmsDifference": 0.0082,
+   "sigmaPerLine": 0.0054
+  },
+  "fairway": {
+   "cells": 532355,
+   "rmsDifference": 0.0089,
+   "sigmaPerLine": 0.0058
+  }
+ },
+ "typicalSigma": {
+  "course": 0.004,
+  "green": 0.0036,
+  "fairway": 0.0036
+ },
+ "scatterOnlySigma": {
+  "course": 0.0016,
+  "green": 0.0013,
+  "fairway": 0.0013
+ },
+ "filledIn": {
+  "everywhere": 0.1923,
+  "course": 0.0269,
+  "green": 0.0001
+ },
+ "seaLevel": null,
+ "far": {
+  "modelMinusCourseMedian": 0.022,
+  "modelMinusCourseMedianAbs": 0.124,
+  "comparedSpots": 3732,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.249,
+  "seamBetweenCornersP95": 0.529,
+  "seamBetweenCornersMax": 2.106,
+  "landShare": {
+   "open": 0.0528,
+   "trees": 0.0006,
+   "built": 0.9466,
+   "water": 0.0
+  }
+ },
+ "groundPointsPerM2": 11.28,
+ "trees": 6896,
+ "surfaceShare": {
+  "rough": 0.2256,
+  "fairway": 0.1119,
+  "green": 0.0074,
+  "tee": 0.005,
+  "bunker": 0.0045,
+  "water": 0.0,
+  "path": 0.0117,
+  "woods": 0.0285,
+  "outside": 0.6054
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 1.25,
+   "middleOfGreen": 2.24
+  },
+  "2": {
+   "pin": 0.6,
+   "middleOfGreen": 0.83
+  },
+  "3": {
+   "pin": 0.99,
+   "middleOfGreen": 3.47
+  },
+  "4": {
+   "pin": 1.09,
+   "middleOfGreen": 3.27
+  },
+  "5": {
+   "pin": 1.0,
+   "middleOfGreen": 1.16
+  },
+  "6": {
+   "pin": 0.81,
+   "middleOfGreen": 3.31
+  },
+  "7": {
+   "pin": 0.85,
+   "middleOfGreen": 3.99
+  },
+  "8": {
+   "pin": 0.86,
+   "middleOfGreen": 1.29
+  },
+  "9": {
+   "pin": 0.65,
+   "middleOfGreen": 1.23
+  },
+  "10": {
+   "pin": 0.59,
+   "middleOfGreen": 1.63
+  },
+  "11": {
+   "pin": 2.01,
+   "middleOfGreen": 3.33
+  },
+  "12": {
+   "pin": 1.14,
+   "middleOfGreen": 1.35
+  },
+  "13": {
+   "pin": 1.6,
+   "middleOfGreen": 2.58
+  },
+  "14": {
+   "pin": 1.85,
+   "middleOfGreen": 3.54
+  },
+  "15": {
+   "pin": 1.04,
+   "middleOfGreen": 2.05
+  },
+  "16": {
+   "pin": 2.66,
+   "middleOfGreen": 3.27
+  },
+  "17": {
+   "pin": 0.79,
+   "middleOfGreen": 3.01
+  },
+  "18": {
+   "pin": 1.6,
+   "middleOfGreen": 1.97
+  }
+ },
+ "bytes": {
+  "course.json": 10580,
+  "error.bin": 450141,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 3595762,
+  "surface.bin": 7180800,
+  "trees.bin": 137920
+ },
+ "problems": []
+}

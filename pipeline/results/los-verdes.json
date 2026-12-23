@@ -1,0 +1,210 @@
+{
+ "id": "los-verdes",
+ "survey": {
+  "dataset": "CA_LosAngeles_1_B23",
+  "box": [
+   "CA_LosAngeles_1_B23",
+   370326,
+   3735846,
+   1120,
+   1920
+  ],
+  "tiles": 1095,
+  "megabytes": 200.4,
+  "classes": {
+   "1": 16227637,
+   "2": 15783030,
+   "7": 2047,
+   "18": 151
+  },
+  "days": {
+   "2023-10-03": 7236658,
+   "2023-11-23": 24774009
+  }
+ },
+ "mapSlide": {
+  "east": 1.5,
+  "south": 0.5,
+  "scoreAtBest": 0.118,
+  "scoreAtZero": 0.1037,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 726631,
+   "rmse": 0.0463,
+   "bias": -0.0004,
+   "medianAbs": 0.0087,
+   "p95Abs": 0.0676
+  },
+  "course": {
+   "points": 315417,
+   "rmse": 0.0225,
+   "bias": -0.0,
+   "medianAbs": 0.0067,
+   "p95Abs": 0.0296
+  },
+  "green": {
+   "points": 5058,
+   "rmse": 0.008,
+   "bias": 0.0007,
+   "medianAbs": 0.005,
+   "p95Abs": 0.0161
+  },
+  "fairway": {
+   "points": 84802,
+   "rmse": 0.0093,
+   "bias": -0.0,
+   "medianAbs": 0.0057,
+   "p95Abs": 0.0175
+  },
+  "bunker": {
+   "points": 1954,
+   "rmse": 0.0291,
+   "bias": 0.0101,
+   "medianAbs": 0.0132,
+   "p95Abs": 0.0592
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 14171,
+   "rmsDifference": 0.009,
+   "sigmaPerLine": 0.006
+  },
+  "fairway": {
+   "cells": 231249,
+   "rmsDifference": 0.0108,
+   "sigmaPerLine": 0.0073
+  }
+ },
+ "typicalSigma": {
+  "course": 0.0054,
+  "green": 0.0053,
+  "fairway": 0.0053
+ },
+ "scatterOnlySigma": {
+  "course": 0.0019,
+  "green": 0.0013,
+  "fairway": 0.0015
+ },
+ "filledIn": {
+  "everywhere": 0.183,
+  "course": 0.0431,
+  "green": 0.0
+ },
+ "seaLevel": 0.799,
+ "far": {
+  "modelMinusCourseMedian": 0.086,
+  "modelMinusCourseMedianAbs": 0.226,
+  "comparedSpots": 4530,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.599,
+  "seamBetweenCornersP95": 1.322,
+  "seamBetweenCornersMax": 4.217,
+  "landShare": {
+   "open": 0.2047,
+   "trees": 0.0024,
+   "built": 0.4061,
+   "water": 0.3868
+  }
+ },
+ "groundPointsPerM2": 9.8,
+ "trees": 8090,
+ "surfaceShare": {
+  "rough": 0.1978,
+  "fairway": 0.0663,
+  "green": 0.0038,
+  "tee": 0.0044,
+  "bunker": 0.0017,
+  "water": 0.0,
+  "path": 0.0048,
+  "woods": 0.0217,
+  "outside": 0.6994
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 0.72,
+   "middleOfGreen": 0.73
+  },
+  "2": {
+   "pin": 1.7,
+   "middleOfGreen": 2.04
+  },
+  "3": {
+   "pin": 2.86,
+   "middleOfGreen": 4.19
+  },
+  "4": {
+   "pin": 3.2,
+   "middleOfGreen": 5.18
+  },
+  "5": {
+   "pin": 2.65,
+   "middleOfGreen": 3.88
+  },
+  "6": {
+   "pin": 1.93,
+   "middleOfGreen": 2.26
+  },
+  "7": {
+   "pin": 3.05,
+   "middleOfGreen": 3.69
+  },
+  "8": {
+   "pin": 1.29,
+   "middleOfGreen": 2.42
+  },
+  "9": {
+   "pin": 1.15,
+   "middleOfGreen": 1.87
+  },
+  "10": {
+   "pin": 1.2,
+   "middleOfGreen": 1.64
+  },
+  "11": {
+   "pin": 0.59,
+   "middleOfGreen": 1.14
+  },
+  "12": {
+   "pin": 1.34,
+   "middleOfGreen": 2.82
+  },
+  "13": {
+   "pin": 1.43,
+   "middleOfGreen": 2.15
+  },
+  "14": {
+   "pin": 0.91,
+   "middleOfGreen": 1.62
+  },
+  "15": {
+   "pin": 2.16,
+   "middleOfGreen": 2.32
+  },
+  "16": {
+   "pin": 1.47,
+   "middleOfGreen": 1.99
+  },
+  "17": {
+   "pin": 1.98,
+   "middleOfGreen": 2.79
+  },
+  "18": {
+   "pin": 1.48,
+   "middleOfGreen": 3.61
+  }
+ },
+ "bytes": {
+  "course.json": 11225,
+  "error.bin": 539121,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 4306882,
+  "surface.bin": 8601600,
+  "trees.bin": 161800
+ },
+ "problems": []
+}

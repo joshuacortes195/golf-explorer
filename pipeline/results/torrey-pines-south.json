@@ -1,0 +1,214 @@
+{
+ "id": "torrey-pines-south",
+ "survey": {
+  "dataset": "CA_SanDiegoQL2_2014",
+  "box": [
+   "CA_SanDiegoQL2_2014",
+   476753,
+   3639910,
+   1160,
+   1680
+  ],
+  "tiles": 304,
+  "megabytes": 56.1,
+  "classes": {
+   "1": 1575813,
+   "2": 3740356,
+   "7": 3235,
+   "9": 145397,
+   "10": 2533,
+   "17": 1482,
+   "21": 1178973,
+   "22": 2248316,
+   "25": 90540
+  },
+  "days": {
+   "2014-11-22": 8983410
+  }
+ },
+ "mapSlide": {
+  "east": 1.0,
+  "south": 0.5,
+  "scoreAtBest": 0.3956,
+  "scoreAtZero": 0.3693,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 284472,
+   "rmse": 0.0983,
+   "bias": -0.0006,
+   "medianAbs": 0.0111,
+   "p95Abs": 0.1391
+  },
+  "course": {
+   "points": 108867,
+   "rmse": 0.0232,
+   "bias": -0.0002,
+   "medianAbs": 0.007,
+   "p95Abs": 0.0334
+  },
+  "green": {
+   "points": 1899,
+   "rmse": 0.0098,
+   "bias": 0.001,
+   "medianAbs": 0.0057,
+   "p95Abs": 0.0191
+  },
+  "fairway": {
+   "points": 16183,
+   "rmse": 0.0092,
+   "bias": 0.0001,
+   "medianAbs": 0.0053,
+   "p95Abs": 0.0172
+  },
+  "bunker": {
+   "points": 2304,
+   "rmse": 0.0362,
+   "bias": 0.0132,
+   "medianAbs": 0.0128,
+   "p95Abs": 0.0821
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 3579,
+   "rmsDifference": 0.0101,
+   "sigmaPerLine": 0.0064
+  },
+  "fairway": {
+   "cells": 25900,
+   "rmsDifference": 0.0104,
+   "sigmaPerLine": 0.0066
+  }
+ },
+ "typicalSigma": {
+  "course": 0.0072,
+  "green": 0.0069,
+  "fairway": 0.007
+ },
+ "scatterOnlySigma": {
+  "course": 0.0032,
+  "green": 0.0024,
+  "fairway": 0.0026
+ },
+ "filledIn": {
+  "everywhere": 0.0703,
+  "course": 0.0044,
+  "green": 0.0012
+ },
+ "seaLevel": 0.6159999966621399,
+ "far": {
+  "modelMinusCourseMedian": 0.171,
+  "modelMinusCourseMedianAbs": 0.315,
+  "comparedSpots": 4649,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.545,
+  "seamBetweenCornersP95": 1.18,
+  "seamBetweenCornersMax": 5.767,
+  "landShare": {
+   "open": 0.2482,
+   "trees": 0.0107,
+   "built": 0.3379,
+   "water": 0.4032
+  }
+ },
+ "groundPointsPerM2": 3.37,
+ "trees": 3657,
+ "surfaceShare": {
+  "rough": 0.2864,
+  "fairway": 0.0526,
+  "green": 0.0051,
+  "tee": 0.0058,
+  "bunker": 0.0065,
+  "water": 0.0316,
+  "path": 0.0139,
+  "woods": 0.0053,
+  "outside": 0.5927
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 0.75,
+   "middleOfGreen": 4.23
+  },
+  "2": {
+   "pin": 0.95,
+   "middleOfGreen": 4.75
+  },
+  "3": {
+   "pin": 1.05,
+   "middleOfGreen": 6.29
+  },
+  "4": {
+   "pin": 1.32,
+   "middleOfGreen": 2.43
+  },
+  "5": {
+   "pin": 2.02,
+   "middleOfGreen": 6.08
+  },
+  "6": {
+   "pin": 1.6,
+   "middleOfGreen": 6.17
+  },
+  "7": {
+   "pin": 0.85,
+   "middleOfGreen": 1.85
+  },
+  "8": {
+   "pin": 1.17,
+   "middleOfGreen": 7.13
+  },
+  "9": {
+   "pin": 0.59,
+   "middleOfGreen": 3.59
+  },
+  "10": {
+   "pin": 1.03,
+   "middleOfGreen": 3.31
+  },
+  "11": {
+   "pin": 1.18,
+   "middleOfGreen": 5.36
+  },
+  "12": {
+   "pin": 0.72,
+   "middleOfGreen": 2.1
+  },
+  "13": {
+   "pin": 1.45,
+   "middleOfGreen": 2.95
+  },
+  "14": {
+   "pin": 0.96,
+   "middleOfGreen": 2.95
+  },
+  "15": {
+   "pin": 1.46,
+   "middleOfGreen": 4.63
+  },
+  "16": {
+   "pin": 1.34,
+   "middleOfGreen": 3.73
+  },
+  "17": {
+   "pin": 1.68,
+   "middleOfGreen": 3.67
+  },
+  "18": {
+   "pin": 0.83,
+   "middleOfGreen": 4.39
+  }
+ },
+ "bytes": {
+  "course.json": 15776,
+  "error.bin": 488621,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 3903282,
+  "surface.bin": 7795200,
+  "trees.bin": 73140
+ },
+ "problems": []
+}

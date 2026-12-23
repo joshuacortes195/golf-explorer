@@ -1,0 +1,31 @@
+[
+ {
+  "id": "los-verdes",
+  "name": "Los Verdes Golf Course",
+  "place": "Rancho Palos Verdes, California",
+  "match": "Los Verdes",
+  "bbox": [33.74619, -118.40598, 33.76335, -118.39427],
+  "tideStation": 9410660,
+  "dataset": "CA_LosAngeles_1_B23"
+ },
+ {
+  "id": "torrey-pines-south",
+  "name": "Torrey Pines South Course",
+  "place": "San Diego, California",
+  "match": "Torrey Pines South",
+  "bbox": [32.88962, -117.25467, 32.90463, -117.24247],
+  "tideStation": 9410230,
+  "dataset": "CA_SanDiegoQL2_2014",
+  "groundClasses": [22],
+  "note": "The laser scan is from 2014, before the 2019 course rehab. The map is current, so a few bunkers that moved won't sit in a dip."
+ },
+ {
+  "id": "rancho-park",
+  "name": "Rancho Park Golf Course",
+  "place": "Los Angeles, California",
+  "match": "Rancho Park Golf",
+  "holeTag": "Rancho Park",
+  "bbox": [34.0383, -118.42, 34.0499, -118.4056],
+  "dataset": "CA_LosAngeles_1_B23"
+ }
+]
