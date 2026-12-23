@@ -1,0 +1,332 @@
+import { listCourses, loadCourse, holeLength, type Course, type Hole } from '../course/format.ts';
+import { Land } from '../course/land.ts';
+import { practiceCourse } from '../course/practice.ts';
+import { humanSwing, landingZone, powerFor, type LandingZone } from '../physics/aim.ts';
+import { BAG, isPutter } from '../physics/clubs.ts';
+import { SURFACE_NAMES, Surface, type SurfaceId } from '../physics/ground.ts';
+import { playShot, puttSpeed } from '../physics/shot.ts';
+import type { Vec3 } from '../physics/vec.ts';
+import { Stage } from '../render/stage.ts';
+import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
+import { far, scoreName, short } from './words.ts';
+
+// a bad lie takes some speed off the ball. game settings, not measurements
+const LIE_POWER: Partial<Record<SurfaceId, number>> = { [Surface.Rough]: 0.92, [Surface.Woods]: 0.85, [Surface.Bunker]: 0.8, [Surface.Outside]: 0.92 };
+const PUTTER = BAG.length - 1;
+
+// a breath, so the loading screen can redraw before the next heavy step
+const pause = () => new Promise((r) => { setTimeout(r, 30); });
+
+// runs everything: loading, the views, playing a hole. panels call these, the stage draws the result
+export class Game {
+  readonly stage: Stage;
+  private land: Land | null = null;
+  private course: Course | null = null;
+  private ball: Vec3 = [0, 0, 0];
+  private heading = 0;
+  private zone: LandingZone | null = null;
+  private stale = false;
+  // bumped when a hole restarts, so a shot still in the air can't finish into the new one
+  private round = 0;
+
+  constructor(canvas: HTMLCanvasElement, still: boolean) {
+    this.stage = new Stage(canvas, still);
+    this.stage.rig.onFlown = () => setState({ flying: false, flown: 1 });
+    this.stage.onBall = (p) => {
+      const h = this.hole;
+      if (h) setState({ toPin: Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) });
+    };
+  }
+
+  private get hole(): Hole | undefined { return this.course?.info.holes[getState().hole]; }
+  private get club() { return BAG[getState().club]; }
+  private get wind(): Vec3 {
+    const { wind, windWay } = getState();
+    return [Math.sin(windWay) * wind, 0, -Math.cos(windWay) * wind];
+  }
+
+  // first load: the list of courses, then the first one
+  async open() {
+    const courses = await listCourses();
+    const asked = new URLSearchParams(location.search).get('course');
+    if (!courses.length || asked === 'practice') courses.push({ id: 'practice', name: 'Practice Course', place: 'Made up, not a real place' });
+    setState({ courses });
+    await this.load(courses.find((c) => c.id === asked)?.id ?? courses[0].id);
+  }
+
+  async load(id: string) {
+    this.round++;
+    setState({ screen: 'loading', progress: 0, loadingText: 'Getting the course', problem: null, panel: null, errorMap: false });
+    try {
+      let course: Course;
+      if (id === 'practice') {
+        await pause();
+        course = practiceCourse();
+      } else course = await loadCourse(id, (p) => setState({ progress: p * 0.7 }));
+      if (!course.info.holes?.length) throw new Error('this course has no holes in its file');
+      setState({ progress: 0.72, loadingText: 'Shaping the ground' });
+      await pause();
+      const land = new Land(course);
+      setState({ progress: 0.82, loadingText: 'Planting the trees' });
+      await pause();
+      await this.stage.setCourse(course, land);
+      this.course = course;
+      this.land = land;
+      setState({
+        course: course.info, made: course.made, hole: 0, scores: course.info.holes.map(() => null), hasError: !!course.error,
+        progress: 0.92, loadingText: 'Checking how fast your screen can go',
+      });
+      await pause();
+      this.stage.setHole(course.info.holes[0]);
+      this.stage.hideBall();
+      this.stage.rig.overlook(1.25);
+      this.stage.rig.snap();
+      this.stage.measure();
+      setState({ progress: 1, screen: 'menu', mode: 'orbit' });
+      this.stage.start();
+    } catch (e) {
+      setState({ problem: e instanceof Error ? e.message : 'something went wrong' });
+    }
+  }
+
+  // looks at a hole without playing it
+  explore(mode: Mode = 'fly', hole = getState().hole) {
+    this.round++;
+    const h = this.course?.info.holes[hole];
+    if (!h) return;
+    const { rig } = this.stage;
+    const moved = hole !== getState().hole || getState().screen !== 'explore';
+    this.stage.setHole(h);
+    this.stage.hideBall();
+    rig.bottom = 0;
+    setState({ screen: 'explore', mode, hole, busy: false, note: null, panel: null, holed: false, toPin: holeLength(h) });
+    if (mode === 'fly') {
+      rig.fly();
+      setState({ flying: rig.playing, flown: rig.flown });
+    } else {
+      rig.overlook();
+      if (moved) rig.snap();
+      setState({ flying: false });
+    }
+  }
+
+  // stops or carries on the flyover, or starts it over from the end
+  togglePlay() {
+    const { rig } = this.stage;
+    if (rig.flown >= 1) rig.flown = 0;
+    rig.playing = !rig.playing;
+    setState({ flying: rig.playing });
+  }
+  scrub(t: number) {
+    const { rig } = this.stage;
+    rig.flown = t;
+    rig.playing = false;
+    setState({ flown: t, flying: false });
+  }
+
+  // tees up on a hole
+  play(hole = getState().hole) {
+    const h = this.course?.info.holes[hole];
+    if (!h || !this.land) return;
+    this.round++;
+    this.stage.setHole(h);
+    this.ball = [h.tee[0], this.land.height(...h.tee), h.tee[1]];
+    const { windMax } = getState();
+    setState({
+      screen: 'play', hole, strokes: 0, holed: false, busy: false, note: null, panel: null, lift: false,
+      wind: Math.round(windMax * Math.random() * 10) / 10, windWay: Math.random() * Math.PI * 2,
+    });
+    this.address(true);
+    this.stage.rig.snap();
+  }
+
+  // gets ready for the next shot from where the ball lies: which way, which club, how hard
+  private address(teed = false) {
+    const h = this.hole, land = this.land;
+    if (!h || !land) return;
+    const [x, , z] = this.ball;
+    const toPin = Math.hypot(h.pin[0] - x, h.pin[1] - z);
+    const under = land.surface(x, z);
+    const onGreen = under === Surface.Green;
+    // aims at the pin, or down the fairway when the hole bends and the pin is out of reach
+    let aim = h.pin;
+    if (toPin > 235) {
+      const near = h.line.map((p) => ({ p, d: Math.hypot(p[0] - h.pin[0], p[1] - h.pin[1]), b: Math.hypot(p[0] - x, p[1] - z) }));
+      aim = near.find(({ d, b }) => d < toPin - 60 && b > 110)?.p ?? h.pin;
+    }
+    this.heading = Math.atan2(aim[0] - x, -(aim[1] - z));
+    const reach = Math.hypot(aim[0] - x, aim[1] - z);
+    setState({
+      lie: teed ? 'Tee' : SURFACE_NAMES[under], toPin, rise: land.height(...h.pin) - this.ball[1], busy: false, lift: false,
+    });
+    this.stage.rig.heading = this.heading;
+    this.stage.rig.view = 'aim';
+    this.stage.rig.lift = 0;
+    this.stage.placeBall(this.ball, teed);
+    if (onGreen) this.pickClub(PUTTER, toPin);
+    else {
+      // the shortest club that gets there, the wedge for anything short of that
+      const list = BAG.slice(0, PUTTER).map((c, i) => ({ i, full: c.carry ?? 96 }));
+      const lie = LIE_POWER[under] ?? 1;
+      const wanted = aim === h.pin ? reach - 4 : reach;
+      const best = list.toReversed().find(({ full }) => full * 0.9144 * lie ** 1.6 >= wanted)?.i ?? (teed ? 0 : 1);
+      this.pickClub(best, wanted);
+    }
+  }
+
+  // changes club. distance sets a good starting power
+  pickClub(club: number, distance = Math.min(getState().toPin, 400)) {
+    const next = Math.min(PUTTER, Math.max(0, club));
+    if (!this.land || getState().busy) return;
+    setState({ club: next });
+    const c = BAG[next];
+    this.stage.rig.putting = isPutter(c);
+    const power = isPutter(c)
+      ? Math.min(1, (distance + 0.35) / this.maxPutt())
+      : Math.max(0.35, Math.round(powerFor(distance, this.ball, c, this.heading, this.land, this.wind) * 100) / 100 / this.lieShare());
+    setState({ power: Math.min(1, power) });
+    void this.stage.setClub(c.model);
+    this.stale = true;
+  }
+
+  private lieShare() { return this.land ? LIE_POWER[this.land.surface(this.ball[0], this.ball[2])] ?? 1 : 1; }
+  // the longest putt the slider offers, a bit past the hole
+  private maxPutt() { return Math.max(4, Math.min(45, getState().toPin * 1.7)); }
+
+  setPower(power: number) { setState({ power }); this.stale = true; }
+  turn(by: number) {
+    if (getState().busy) return;
+    this.heading += by;
+    this.stale = true;
+  }
+  // slides the camera up to look at the landing area, and back
+  setLift(lift: number) {
+    this.stage.rig.lift = Math.min(1, Math.max(0, lift));
+    setState({ lift: this.stage.rig.lift > 0.5 });
+  }
+
+  // works out the landing spot again when the aim changed, at most once a frame
+  tick() {
+    const s = getState();
+    const { rig } = this.stage;
+    if (s.screen === 'explore' && s.mode === 'fly' && Math.abs(rig.flown - s.flown) > 0.004) setState({ flown: rig.flown });
+    if (s.screen !== 'play') return;
+    rig.heading = this.heading;
+    if (!this.stale || s.busy || !this.land) return;
+    this.stale = false;
+    const club = this.club;
+    const seen = s.windWay - this.heading;
+    if (isPutter(club)) {
+      const distance = s.power * this.maxPutt();
+      this.zone = null;
+      this.stage.showZone(null);
+      setState({ carry: distance, windSeen: seen });
+      const roll = playShot(this.ball, { speed: puttSpeed(distance, s.stimp), launch: 0, spin: 0, heading: this.heading }, this.land, { stimp: s.stimp });
+      // just the line to follow, or how the ball will really roll
+      const straight = 0.4 * distance;
+      const ahead: Vec3 = [this.ball[0] + Math.sin(this.heading) * straight, 0, this.ball[2] - Math.cos(this.heading) * straight];
+      ahead[1] = this.land.height(ahead[0], ahead[2]);
+      this.stage.showLine(s.puttLine ? roll.path.map((p) => p.pos) : [this.ball, ahead]);
+      return;
+    }
+    this.zone = landingZone(this.ball, club, s.power * this.lieShare(), this.heading, this.land, this.wind);
+    this.stage.showZone(this.zone);
+    this.stage.showLine(this.zone.path);
+    setState({ carry: this.zone.carry, windSeen: seen });
+  }
+
+  // hits it, watches it, then works out what happened
+  async hit() {
+    const s = getState(), land = this.land, h = this.hole;
+    if (s.screen !== 'play' || s.busy || s.holed || !land || !h) return;
+    const round = this.round;
+    this.stale = true;
+    this.tick();
+    setState({ busy: true, note: null, lift: false, strokes: s.strokes + 1 });
+    this.stage.rig.lift = 0;
+    const club = this.club;
+    const launch = this.zone && !isPutter(club)
+      ? humanSwing(club, s.power * this.lieShare(), this.heading, this.zone, Math.random)
+      : { speed: puttSpeed(s.power * this.maxPutt(), s.stimp), launch: 0, spin: 0, heading: this.heading };
+    const shot = playShot(this.ball, launch, land, { wind: isPutter(club) ? [0, 0, 0] : this.wind, stimp: s.stimp, hole: h.pin });
+    await this.stage.swing();
+    if (round !== this.round) return;
+    this.stage.showZone(null);
+    this.stage.showLine(null);
+    await this.stage.playShot(shot);
+    if (round !== this.round) return;
+    await new Promise((r) => { setTimeout(r, shot.end === 'holed' ? 500 : 900); });
+    if (round !== this.round) return;
+
+    const { yards } = s;
+    if (shot.end === 'holed') {
+      const strokes = getState().strokes;
+      setState({
+        holed: true, busy: false, toPin: 0, scores: getState().scores.map((v, i) => (i === s.hole ? strokes : v)),
+        note: { title: scoreName(strokes, h.par), detail: `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'} on a par ${h.par}` },
+      });
+      return;
+    }
+    const wet = shot.end === 'water';
+    if (wet || shot.end === 'outside') {
+      // one stroke, and a drop back on dry, in bounds ground next to where it went
+      this.ball = this.dropSpot(shot.lastGood);
+      setState({ strokes: getState().strokes + 1, note: { title: wet ? 'In the water' : 'Out of bounds', detail: 'One stroke, and a drop where it was last safe', bad: true } });
+    } else {
+      this.ball = shot.final;
+      const where = SURFACE_NAMES[land.surface(this.ball[0], this.ball[2])];
+      const left = Math.hypot(h.pin[0] - this.ball[0], h.pin[1] - this.ball[2]);
+      setState({
+        note: isPutter(club)
+          ? { title: left < 1 ? 'Close' : 'Not in', detail: `${short(left, yards)} left` }
+          : { title: where, detail: `${far(shot.carry, yards)} in the air, ${far(shot.total, yards)} in all` },
+      });
+    }
+    this.address();
+  }
+
+  skip() { this.stage.skip(); }
+
+  // walks back toward where the shot came from until the ground is fit to play from
+  private dropSpot(edge: Vec3): Vec3 {
+    const land = this.land!;
+    const dx = this.ball[0] - edge[0], dz = this.ball[2] - edge[2];
+    const l = Math.hypot(dx, dz) || 1;
+    for (let d = 2; d < l; d += 1) {
+      const x = edge[0] + (dx / l) * d, z = edge[2] + (dz / l) * d;
+      const s = land.surface(x, z);
+      if (s !== Surface.Water && s !== Surface.Outside && s !== Surface.Bunker) return [x, land.height(x, z), z];
+    }
+    return this.ball;
+  }
+
+  nextHole(by = 1) {
+    const { hole, course, screen, mode } = getState();
+    const n = course?.holes.length ?? 1;
+    const next = (hole + by + n) % n;
+    if (screen === 'play') this.play(next);
+    else this.explore(mode, next);
+  }
+
+  menu() {
+    this.round++;
+    this.stage.hideBall();
+    this.stage.rig.overlook(1.25);
+    this.stage.rig.snap();
+    setState({ screen: 'menu', panel: null, mode: 'orbit', flying: false, busy: false, note: null });
+  }
+
+  // changes a setting and saves it
+  set(next: Partial<Pick<State, 'yards' | 'stimp' | 'windMax' | 'puttLine' | 'errorMap'>>) {
+    setState(next);
+    if (next.errorMap !== undefined) this.stage.showError(next.errorMap, (this.land?.errorStats()?.top ?? 40) / 100);
+    if (next.windMax !== undefined) setState({ wind: Math.min(getState().wind, next.windMax) });
+    this.stale = true;
+    saveSettings();
+  }
+
+  // small pieces of the course other panels draw from
+  get ground() { return this.land; }
+  get ballSpot() { return this.ball; }
+  get aimHeading() { return this.heading; }
+}

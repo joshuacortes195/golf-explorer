@@ -1,0 +1,552 @@
+import * as THREE from 'three';
+import type { Course, Hole } from '../course/format.ts';
+import type { Land } from '../course/land.ts';
+import type { LandingZone } from '../physics/aim.ts';
+import type { PathPoint, Shot } from '../physics/shot.ts';
+import { Grass } from './grass.ts';
+import { bakeMaps, type CourseMaps } from './maps.ts';
+import { loadModel, type Model } from './models.ts';
+import { Ribbon, SCREEN } from './ribbon.ts';
+import { Rig } from './rig.ts';
+import { SUN, noiseTexture, shared } from './shared.ts';
+import { buildSky } from './sky.ts';
+import { Terrain, groundY } from './terrain.ts';
+import { Trees } from './trees.ts';
+
+// how much work the picture is allowed to be, best first. pixel: most pixels per css pixel. near: metres of leafy trees.
+// grass: tufts across the carpet. shadow: sharp shadows near the camera
+const LEVELS = [
+  { pixel: 2, near: 85, grass: 170, shadow: true },
+  { pixel: 1.5, near: 62, grass: 130, shadow: true },
+  { pixel: 1.2, near: 46, grass: 96, shadow: true },
+  { pixel: 1, near: 34, grass: 64, shadow: true },
+  { pixel: 0.8, near: 24, grass: 0, shadow: false },
+];
+const SHADOW_REACH = 44;
+const SHADOW_SIZE = 2048;
+
+export type Tag = 'pin' | 'land';
+
+// owns the 3d picture: builds a course, moves the cameras, plays shots back, and keeps the frame rate up
+export class Stage {
+  readonly rig = new Rig();
+  readonly canvas: HTMLCanvasElement;
+  level = 1;
+  fps = 0;
+  // little labels that float over things in the scene, moved every frame without going through react
+  private tags: Partial<Record<Tag, HTMLElement | null>> = {};
+  private readonly tagAt: Record<Tag, THREE.Vector3 | null> = { pin: null, land: null };
+
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private terrain: Terrain | null = null;
+  private trees: Trees | null = null;
+  private maps: CourseMaps | null = null;
+  private land: Land | null = null;
+  private readonly grass = new Grass();
+  private readonly props = new THREE.Group();
+  private readonly flags: { object: THREE.Object3D; at: THREE.Vector3 }[] = [];
+  private readonly trail = new Ribbon(1400, 0xffffff, 2.2, { fade: true });
+  private readonly aimLine = new Ribbon(400, 0xfff6dc, 1.6, { dash: 9 });
+  private readonly ball = new THREE.Group();
+  private readonly ballShadow: THREE.Mesh;
+  private readonly peg = new THREE.Group();
+  private readonly club = new THREE.Group();
+  private clubModel: Model | null = null;
+  private clubName = '';
+  private swingAt = -1;
+  // where the ball sat when the club was put behind it, the club stays there after the hit
+  private readonly clubSpot = new THREE.Vector3();
+  private onImpact: (() => void) | null = null;
+  private shot: { path: PathPoint[]; t: number; at: number; landT: number; done: () => void } | null = null;
+  private readonly shadowTarget: THREE.WebGLRenderTarget;
+  private readonly shadowCamera = new THREE.OrthographicCamera(-SHADOW_REACH, SHADOW_REACH, SHADOW_REACH, -SHADOW_REACH, 1, 400);
+  private readonly shadowSpot = new THREE.Vector3(1e9, 0, 0);
+  private shadowStale = true;
+  private last = 0;
+  private frames = 0;
+  private windowStart = 0;
+  private slow = 0;
+  private quick = 0;
+  // the best level worth trying, and true while a step up is on trial
+  private best = 0;
+  private climbed = false;
+  private quietUntil = 0;
+  private readonly still: boolean;
+  private readonly phone: boolean;
+  private raf = 0;
+  onBall: ((pos: THREE.Vector3) => void) | null = null;
+
+  constructor(canvas: HTMLCanvasElement, still: boolean) {
+    this.canvas = canvas;
+    this.still = still;
+    this.rig.still = still;
+    this.phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // film like tone curve, so bright sand and dark woods both keep their detail
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.92;
+    shared.noiseMap.value = noiseTexture();
+    this.scene.add(buildSky(this.renderer, this.phone ? 512 : 1024));
+
+    // lights for the modeled things. the ground and trees use the same sun through their own shaders
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromCubemap(shared.skyMap.value!).texture;
+    this.scene.environmentIntensity = 0.4;
+    pmrem.dispose();
+    const c = shared.sunColor.value;
+    const sun = new THREE.DirectionalLight(new THREE.Color(c.r / 3.5, c.g / 3.5, c.b / 3.5), 3.5 * Math.PI * 0.42);
+    sun.position.copy(SUN);
+    this.scene.add(sun);
+
+    // the depth picture seen from the sun
+    this.shadowTarget = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE);
+    const depth = new THREE.DepthTexture(SHADOW_SIZE, SHADOW_SIZE, THREE.UnsignedIntType);
+    depth.compareFunction = THREE.LessEqualCompare;
+    depth.magFilter = depth.minFilter = THREE.LinearFilter;
+    this.shadowTarget.depthTexture = depth;
+    shared.nearShadow.value = depth;
+    this.shadowCamera.layers.set(1);
+    // wiped once right away, the ground's shader needs a real depth picture in its slot even before the first shadows
+    this.renderer.setRenderTarget(this.shadowTarget);
+    this.renderer.clear();
+    this.renderer.setRenderTarget(null);
+
+    // a soft dark spot that stays on the ground under the ball
+    this.ballShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+        vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec2 vP; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * (1.0 - smoothstep(0.2, 1.0, length(vP)))); }',
+      }),
+    );
+    this.scene.add(this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club, this.peg);
+    this.ball.visible = this.ballShadow.visible = this.club.visible = this.peg.visible = false;
+    void this.loadBall();
+    window.addEventListener('resize', this.resize);
+    document.addEventListener('visibilitychange', this.settle);
+    this.resize();
+  }
+
+  private async loadBall() {
+    const [ball, tee] = await Promise.all([loadModel('ball'), loadModel('tee')]);
+    this.ball.add(ball.object.clone());
+    // the tee's top sits at the ball's underside
+    const peg = tee.object.clone();
+    peg.position.y = -(tee.info.top ?? 0.04) - 0.021;
+    this.peg.add(peg);
+  }
+
+  // swaps in a course: grids to the gpu, maps baked, trees planted, flags up
+  async setCourse(course: Course, land: Land) {
+    this.terrain?.dispose();
+    this.trees?.dispose();
+    this.maps?.dispose();
+    if (this.terrain) this.scene.remove(this.terrain.mesh);
+    if (this.trees) this.scene.remove(this.trees.group);
+    this.land = land;
+    this.maps = bakeMaps(this.renderer, land, course.trees, this.phone);
+    this.terrain = new Terrain(land, this.maps.error);
+    this.trees = new Trees(this.renderer, land, this.phone);
+    this.scene.add(this.terrain.mesh, this.trees.group);
+    this.rig.ground = (x, z) => groundY(land, x, z);
+    this.rig.canopy = (x, z, reach) => land.canopyTop(x, z, reach);
+    await this.placeProps(course, land);
+    this.applyLevel();
+    this.shadowStale = true;
+    this.settle();
+  }
+
+  // flags, cups and tee markers for every hole
+  private async placeProps(course: Course, land: Land) {
+    const flag = await loadModel('flag');
+    this.props.clear();
+    this.flags.length = 0;
+    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0d08, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const marker = new THREE.SphereGeometry(0.075, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7);
+    const white = new THREE.MeshStandardMaterial({ color: 0xf5f1e6, roughness: 0.45 });
+    for (const hole of course.info.holes) {
+      const [x, z] = hole.pin;
+      const at = new THREE.Vector3(x, land.height(x, z), z);
+      const f = flag.object.clone();
+      f.position.copy(at);
+      f.traverse((o) => o.layers.enable(1));
+      this.flags.push({ object: f, at });
+      const c = cup.clone();
+      const [nx, ny, nz] = land.normal(x, z);
+      c.position.copy(at).addScaledVector(new THREE.Vector3(nx, ny, nz), 0.004);
+      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, ny, nz));
+      this.props.add(f, c);
+      // two markers a few steps apart, square to the way you play
+      const next = hole.line[1] ?? hole.pin;
+      const a = Math.atan2(next[0] - hole.tee[0], -(next[1] - hole.tee[1]));
+      for (const s of [-1, 1]) {
+        const mx = hole.tee[0] + Math.cos(a) * s * 2.4 + Math.sin(a) * 0.35, mz = hole.tee[1] + Math.sin(a) * s * 2.4 - Math.cos(a) * 0.35;
+        const m = new THREE.Mesh(marker, white);
+        m.position.set(mx, land.height(mx, mz) + 0.03, mz);
+        m.layers.enable(1);
+        this.props.add(m);
+      }
+    }
+  }
+
+  setHole(hole: Hole) {
+    this.rig.setHole(hole);
+    this.tagAt.pin = new THREE.Vector3(hole.pin[0], this.land!.height(...hole.pin) + 2.6, hole.pin[1]);
+  }
+
+  // puts the ball down. on a tee shot it sits up on a peg
+  placeBall(pos: readonly [number, number, number], teed: boolean) {
+    this.rig.ball.set(pos[0], pos[1], pos[2]);
+    this.ball.userData.up = teed ? 0.038 : 0;
+    this.ball.visible = this.ballShadow.visible = true;
+    this.peg.visible = teed;
+    this.peg.position.set(pos[0], pos[1] + 0.021 + 0.038, pos[2]);
+    this.trail.show(0);
+  }
+
+  hideBall() {
+    this.ball.visible = this.ballShadow.visible = this.peg.visible = this.club.visible = false;
+    this.trail.show(0);
+    this.showZone(null);
+    this.showLine(null);
+  }
+
+  // which club stands by the ball
+  async setClub(name: string | null) {
+    this.clubName = name ?? '';
+    if (!name) { this.club.visible = false; return; }
+    const model = await loadModel(name);
+    // another club may have been picked while this one loaded
+    if (this.clubName !== name) return;
+    this.clubModel = model;
+    this.club.clear();
+    // the model hangs from its grip. inside this holder the middle of the face sits at zero
+    const face = new THREE.Vector3(...(model.info.faceCenter ?? [0, -model.info.length, 0]));
+    const holder = new THREE.Group();
+    const object = model.object.clone();
+    object.position.copy(face).negate();
+    object.traverse((o) => o.layers.enable(1));
+    holder.add(object);
+    this.club.add(holder);
+    this.club.visible = true;
+    this.shadowStale = true;
+  }
+
+  // the landing ellipse, painted on the ground
+  showZone(zone: LandingZone | null) {
+    const u = this.terrain?.material.uniforms;
+    if (!u) return;
+    u.zoneOn.value = zone ? 1 : 0;
+    this.tagAt.land = zone ? new THREE.Vector3(zone.middle[0], zone.middle[1] + 0.5, zone.middle[2]) : null;
+    if (!zone) return;
+    u.zone.value.set(zone.middle[0], zone.middle[2], Math.sin(zone.heading), -Math.cos(zone.heading));
+    u.zoneSize.value.set(zone.long, zone.wide);
+  }
+
+  // the dotted line of the shot being aimed
+  showLine(path: readonly (readonly [number, number, number])[] | null) {
+    if (!path) { this.aimLine.show(0); return; }
+    // at most 300 points, evenly picked
+    const step = Math.max(1, Math.ceil(path.length / 300));
+    this.aimLine.set(path.filter((_, i) => i % step === 0 || i === path.length - 1).map((p) => [p[0], p[1] + 0.03, p[2]]));
+  }
+
+  // top is the error in metres that gets the darkest color
+  showError(on: boolean, top: number) {
+    if (!this.terrain) return;
+    this.terrain.material.uniforms.showError.value = on ? 1 : 0;
+    this.terrain.material.uniforms.errorTop.value = top;
+  }
+
+  // swings the club, tells you at the moment it meets the ball
+  swing(): Promise<void> {
+    if (this.still || !this.club.visible) return Promise.resolve();
+    this.swingAt = 0;
+    return new Promise((done) => { this.onImpact = done; });
+  }
+
+  // plays a worked out shot in real time
+  playShot(shot: Shot): Promise<void> {
+    const landT = shot.path.find((p) => p.phase === 'ground')?.t ?? shot.path[shot.path.length - 1].t;
+    this.trail.set(shot.path.map(({ pos }) => [pos[0], pos[1] + 0.02, pos[2]]), 0);
+    this.trail.material.uniforms.alpha.value = 0.9;
+    this.peg.visible = false;
+    this.ball.userData.up = 0;
+    this.rig.startFollow();
+    return new Promise((done) => { this.shot = { path: shot.path, t: 0, at: 0, landT, done }; });
+  }
+
+  // jumps to the end of the shot
+  skip() {
+    if (this.shot) this.shot.t = this.shot.path[this.shot.path.length - 1].t;
+  }
+
+  private stepShot(dt: number) {
+    const s = this.shot;
+    if (!s) return;
+    s.t += dt;
+    const p = s.path;
+    while (s.at < p.length - 2 && p[s.at + 1].t <= s.t) s.at++;
+    const a = p[s.at], b = p[Math.min(p.length - 1, s.at + 1)];
+    const k = b.t > a.t ? Math.min(1, (s.t - a.t) / (b.t - a.t)) : 1;
+    this.rig.ball.set(a.pos[0] + (b.pos[0] - a.pos[0]) * k, a.pos[1] + (b.pos[1] - a.pos[1]) * k, a.pos[2] + (b.pos[2] - a.pos[2]) * k);
+    this.rig.landed = s.t > s.landT;
+    this.trail.show(s.at + 2);
+    this.onBall?.(this.rig.ball);
+    if (s.t >= p[p.length - 1].t) { this.shot = null; s.done(); }
+  }
+
+  // moves the club through its swing: back, down through the ball, and up again
+  private stepClub(dt: number) {
+    if (!this.club.visible || !this.clubModel) return;
+    const putt = this.rig.putting;
+    let turn = 0;
+    if (this.swingAt >= 0) {
+      const before = this.swingAt;
+      this.swingAt += dt;
+      const back = putt ? 0.55 : 0.75, down = putt ? 0.3 : 0.26, top = putt ? -0.32 : -2.9, end = putt ? 0.35 : 2.6;
+      const t = this.swingAt;
+      const ease = (x: number) => x * x * (3 - 2 * x);
+      if (t < back) turn = top * ease(t / back);
+      else if (t < back + down) turn = top * (1 - ((t - back) / down) ** 1.8);
+      else turn = end * (1 - (1 - Math.min(1, (t - back - down) / 0.5)) ** 2);
+      if (before < back + down && t >= back + down) { this.onImpact?.(); this.onImpact = null; }
+      if (t > back + down + 0.9) { this.swingAt = -1; this.club.visible = false; }
+      this.shadowStale = true;
+    }
+    // stands behind the ball, face toward the target, shaft leaning to the golfer on the left
+    const lean = ((90 - (this.clubModel.info.lie ?? 62)) * Math.PI) / 180;
+    const { ball, heading } = this.rig;
+    if (!this.shot) this.clubSpot.copy(ball);
+    const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - heading);
+    const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lean);
+    // turns about the golfer's shoulders, a bit above the grip along the shaft
+    const pivot = new THREE.Vector3(0, this.clubModel.info.length + 0.5, 0).applyQuaternion(tilt);
+    const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(tilt);
+    const spin = new THREE.Quaternion().setFromAxisAngle(axis, turn);
+    const at = pivot.clone().sub(pivot.clone().applyQuaternion(spin)).add(new THREE.Vector3(-0.045, 0.032 + (this.ball.userData.up ?? 0) * 0.8, 0));
+    this.club.quaternion.copy(facing).multiply(spin).multiply(tilt);
+    this.club.position.copy(this.clubSpot).add(at.applyQuaternion(facing));
+  }
+
+  // the ball never gets smaller than a few pixels, so you can find it from across the course
+  private dressBall() {
+    if (!this.ball.visible) return;
+    const { camera, ball } = this.rig;
+    const d = camera.position.distanceTo(ball);
+    const pixel = (2 * d * Math.tan((camera.fov * Math.PI) / 360)) / SCREEN.y;
+    const radius = 0.0213;
+    const grow = Math.max(1, (pixel * (this.shot ? 3.4 : 3)) / radius);
+    this.ball.scale.setScalar(grow);
+    this.ball.position.copy(ball);
+    this.ball.position.y += radius * grow + (this.ball.userData.up ?? 0);
+    if (this.shot) this.ball.rotation.x -= 0.25;
+    const floor = this.land ? groundY(this.land, ball.x, ball.z) : 0;
+    const high = ball.y - floor;
+    this.ballShadow.position.set(ball.x, floor + 0.008, ball.z);
+    this.ballShadow.scale.setScalar(radius * grow * (1.5 + Math.min(2, high * 0.05)));
+    if (this.land) {
+      const s = Math.min(this.land.halfX, this.land.halfZ);
+      if (Math.abs(ball.x) < s && Math.abs(ball.z) < s) {
+        this.ballShadow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...this.land.normal(ball.x, ball.z)));
+      }
+    }
+  }
+
+  // far flags get drawn bigger than life, up to three times, or you'd never find the pin from the tee
+  private dressFlags() {
+    for (const f of this.flags) {
+      const d = this.rig.camera.position.distanceTo(f.at);
+      f.object.scale.setScalar(Math.min(3, Math.max(1, d / 110)));
+    }
+  }
+
+  // draws what the sun sees around the camera, only when that patch of ground changed
+  private drawShadows() {
+    const on = LEVELS[this.level].shadow && this.rig.height < 45 && !!this.trees;
+    shared.nearOn.value = on ? 1 : 0;
+    if (!on || !this.trees) return;
+    const { camera } = this.rig;
+    const way = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    const spot = camera.position.clone().addScaledVector(way, SHADOW_REACH * 0.72);
+    // only moves in 6 m jumps, and in whole shadow pixels, so edges don't crawl
+    if (!this.shadowStale && spot.distanceTo(this.shadowSpot) < 6) return;
+    this.shadowStale = false;
+    this.shadowSpot.copy(spot);
+    spot.y = this.rig.ground(spot.x, spot.z);
+    const cam = this.shadowCamera;
+    cam.position.copy(spot).addScaledVector(SUN, 200);
+    cam.lookAt(spot);
+    cam.updateMatrixWorld();
+    const texel = (2 * SHADOW_REACH) / SHADOW_SIZE;
+    const local = new THREE.Vector3().applyMatrix4(cam.matrixWorldInverse);
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    cam.position.addScaledVector(right, (local.x % texel)).addScaledVector(up, (local.y % texel));
+    cam.updateMatrixWorld();
+    shared.nearMatrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    this.trees.gather(spot.x, spot.z, SHADOW_REACH * 1.5);
+    this.trees.fading = false;
+    // the map being drawn can't also be read
+    const depth = shared.nearShadow.value;
+    shared.nearShadow.value = null;
+    this.renderer.setRenderTarget(this.shadowTarget);
+    this.renderer.clear();
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    shared.nearShadow.value = depth;
+    this.trees.fading = true;
+  }
+
+  // one whole frame
+  private draw(dt: number) {
+    shared.time.value += this.still ? 0 : dt;
+    this.stepShot(dt);
+    this.rig.update(dt);
+    const { camera } = this.rig;
+    shared.eyeAt.value.copy(camera.position);
+    const { ball, view } = this.rig;
+    shared.keepClear.value.set(ball.x, ball.y, ball.z, view === 'aim' || (view === 'follow' && this.rig.landed) ? 1 : 0);
+    this.stepClub(dt);
+    this.dressBall();
+    this.dressFlags();
+    this.drawShadows();
+    this.terrain?.update(camera, camera.position.y - this.rig.height);
+    this.trees?.update(camera);
+    this.grass.update(camera, this.rig.height);
+    this.renderer.render(this.scene, camera);
+    this.moveTags();
+  }
+
+  setTags(pin: HTMLElement | null, land: HTMLElement | null) { this.tags = { pin, land }; }
+
+  // how much of the screen the bottom panel hides, 0 to 1
+  setCovered(share: number) { this.rig.bottom = Math.min(0.45, share); }
+
+  // moves the floating labels to where their things are on the screen
+  private moveTags() {
+    for (const name of ['pin', 'land'] as const) {
+      const el = this.tags[name], at = this.tagAt[name];
+      if (!el) continue;
+      const p = at?.clone().project(this.rig.camera);
+      const seen = !!p && p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98;
+      el.style.opacity = seen ? '1' : '0';
+      if (seen) el.style.transform = `translate(${((p.x + 1) / 2) * SCREEN.x}px, ${((1 - p.y) / 2) * SCREEN.y}px)`;
+    }
+  }
+
+  // tries the levels from the best down while the loading screen is up, and keeps the first one this gpu draws fast enough
+  measure() {
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    for (this.level = this.phone ? 1 : 0; this.level < LEVELS.length - 1; this.level++) {
+      this.applyLevel();
+      const times: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const t = performance.now();
+        this.draw(1 / 60);
+        // reading a pixel back makes the gpu really finish
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        times.push(performance.now() - t);
+      }
+      // the first ones also build shaders, so the quickest few count
+      const ms = times.toSorted((a, b) => a - b)[1];
+      if (ms < 15) break;
+    }
+    this.applyLevel();
+  }
+
+  private applyLevel() {
+    const l = LEVELS[this.level];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, l.pixel));
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (this.trees) this.trees.near = l.near;
+    this.grass.setSize(this.phone ? Math.round(l.grass * 0.7) : l.grass);
+    this.shadowStale = true;
+    this.settle();
+  }
+
+  // gives the picture a moment before judging its speed, after a change or coming back to the tab
+  private readonly settle = () => { this.quietUntil = performance.now() + 1500; this.slow = this.quick = 0; };
+
+  // steps down a level after three slow half seconds in a row. after six seconds of steady full speed it tries one level up,
+  // and if that turns out too slow it goes back and never tries that one again
+  private watchSpeed() {
+    if (performance.now() < this.quietUntil || document.hidden) return;
+    this.slow = this.fps < (this.climbed ? 52 : 42) ? this.slow + 1 : 0;
+    this.quick = this.fps > 57 ? this.quick + 1 : 0;
+    if (this.slow >= 3 && this.level < LEVELS.length - 1) {
+      if (this.climbed) this.best = this.level + 1;
+      this.climbed = false;
+      this.level++;
+      this.applyLevel();
+    } else if (this.quick >= 12 && this.level > this.best) {
+      this.climbed = true;
+      this.level--;
+      this.applyLevel();
+    } else if (this.quick >= 12) this.climbed = false;
+  }
+
+  readonly resize = () => {
+    SCREEN.set(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.rig.resize(window.innerWidth / window.innerHeight);
+  };
+
+  start() {
+    if (this.raf) return;
+    this.last = this.windowStart = performance.now();
+    const frame = (now: number) => {
+      this.raf = requestAnimationFrame(frame);
+      // a long gap, like a hidden tab, only counts as a short one
+      this.draw(Math.min(0.1, Math.max(0, (now - this.last) / 1000)));
+      this.last = now;
+      this.frames++;
+      if (now - this.windowStart >= 500) {
+        this.fps = (this.frames * 1000) / (now - this.windowStart);
+        this.frames = 0;
+        this.windowStart = now;
+        this.watchSpeed();
+      }
+    };
+    this.raf = requestAnimationFrame(frame);
+  }
+
+  // where a tap on the screen meets the ground, null when it hits the sky
+  pick(x: number, y: number): THREE.Vector3 | null {
+    const { camera } = this.rig;
+    const way = new THREE.Vector3((x / SCREEN.x) * 2 - 1, 1 - (y / SCREEN.y) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+    const p = camera.position.clone();
+    // walks out along the line until it dips under the ground
+    for (let d = 0; d < 3000;) {
+      const step = Math.max(0.5, d * 0.01);
+      p.addScaledVector(way, step);
+      d += step;
+      if (p.y < this.rig.ground(p.x, p.z)) return p;
+    }
+    return null;
+  }
+
+  // numbers for checking how heavy the picture is
+  stats() {
+    const { calls, triangles } = this.renderer.info.render;
+    return { fps: this.fps, level: this.level, calls, triangles, pieces: this.terrain?.pieces ?? 0, flatTrees: this.trees?.shown ?? 0 };
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    window.removeEventListener('resize', this.resize);
+    document.removeEventListener('visibilitychange', this.settle);
+    this.terrain?.dispose();
+    this.trees?.dispose();
+    this.maps?.dispose();
+    this.grass.dispose();
+    this.trail.dispose();
+    this.aimLine.dispose();
+    this.renderer.dispose();
+  }
+}
+

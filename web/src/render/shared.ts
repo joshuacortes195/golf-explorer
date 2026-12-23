@@ -1,0 +1,172 @@
+import * as THREE from 'three';
+
+// where the sun sits: a late afternoon in the south west, 33 degrees up, so shadows run long and slopes show
+const EL = 33 * (Math.PI / 180), AZ = 232 * (Math.PI / 180);
+export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)).normalize();
+
+// a blank picture to fill a slot until the real one is baked
+const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+blank.needsUpdate = true;
+
+// values every shader reads. one object, so changing a number here changes it for the ground, trees, grass and water at once
+export const shared = {
+  sunDir: { value: SUN },
+  sunColor: { value: new THREE.Color(3.6, 3.0, 2.2) },
+  skyColor: { value: new THREE.Color(0.46, 0.56, 0.72) },
+  bounceColor: { value: new THREE.Color(0.20, 0.22, 0.12) },
+  // haze color looking away from the sun and toward it, measured off the baked sky
+  hazeFar: { value: new THREE.Color(0.6, 0.72, 0.86) },
+  hazeSun: { value: new THREE.Color(1, 0.86, 0.68) },
+  hazeAmount: { value: 0.00015 },
+  time: { value: 0 },
+  // where the real camera is, the shadow pass draws from somewhere else
+  eyeAt: { value: new THREE.Vector3() },
+  // the ball while playing, trees between it and the camera get left out. w is 1 when that's on
+  keepClear: { value: new THREE.Vector4() },
+  // course maps
+  heightMap: { value: blank as THREE.Texture },
+  heightInfo: { value: new THREE.Vector4(1, 1, 1, 0) },
+  halfSize: { value: new THREE.Vector2(1, 1) },
+  slopeMap: { value: blank as THREE.Texture },
+  coverA: { value: blank as THREE.Texture },
+  coverB: { value: blank as THREE.Texture },
+  shadeMap: { value: blank as THREE.Texture },
+  noiseMap: { value: blank as THREE.Texture },
+  skyMap: { value: null as THREE.CubeTexture | null },
+  // the sharp shadows near the camera
+  nearShadow: { value: null as THREE.DepthTexture | null },
+  nearMatrix: { value: new THREE.Matrix4() },
+  nearOn: { value: 0 },
+};
+export type Shared = typeof shared;
+
+// ground height at a point, the same steps as groundY in terrain.ts. inside the box it reads the grid, past the edge the ground
+// eases from the edge height down into made up low hills
+export const HEIGHT_GLSL = /* glsl */ `
+uniform highp sampler2D heightMap;
+uniform vec4 heightInfo; // cols, rows, cell, height of the made up land around it
+#ifndef HALF_SIZE
+#define HALF_SIZE
+uniform vec2 halfSize;
+#endif
+float hillsAt(vec2 p) {
+  return heightInfo.w + 7.0 * sin(p.x / 171.0 + 1.3) * cos(p.y / 213.0) + 4.0 * sin(p.x / 83.0 - p.y / 97.0);
+}
+float groundAt(vec2 p) {
+  vec2 inside = clamp(p, -halfSize, halfSize);
+  vec2 g = (inside + halfSize) / heightInfo.z;
+  vec2 c = min(floor(g), heightInfo.xy - 2.0);
+  vec2 f = g - c;
+  ivec2 i = ivec2(c);
+  float h = mix(
+    mix(texelFetch(heightMap, i, 0).r, texelFetch(heightMap, i + ivec2(1, 0), 0).r, f.x),
+    mix(texelFetch(heightMap, i + ivec2(0, 1), 0).r, texelFetch(heightMap, i + ivec2(1, 1), 0).r, f.x), f.y);
+  float out_ = length(p - inside);
+  return out_ > 0.0 ? mix(h, hillsAt(p), smoothstep(0.0, 900.0, out_)) : h;
+}
+`;
+
+// light and haze used by everything drawn outdoors
+export const LIGHT_GLSL = /* glsl */ `
+uniform vec3 sunDir;
+uniform vec3 sunColor;
+uniform vec3 skyColor;
+uniform vec3 bounceColor;
+uniform vec3 hazeFar;
+uniform vec3 hazeSun;
+uniform float hazeAmount;
+#ifndef HALF_SIZE
+#define HALF_SIZE
+uniform vec2 halfSize;
+#endif
+// soft light from the sky above and the grass below
+vec3 ambientAt(vec3 n) { return mix(bounceColor, skyColor, 0.5 + 0.5 * n.y); }
+// far things melt into the color of the sky behind them, warmer toward the sun
+vec3 addHaze(vec3 color, vec3 at) {
+  vec3 to = at - cameraPosition;
+  float d = length(to);
+  // past the edge of the data nothing is real, so it sinks into mist. 700 m out it's gone
+  float mist = smoothstep(40.0, 900.0, length(max(abs(at.xz) - halfSize, 0.0)));
+  float s = pow(max(dot(to / d, sunDir), 0.0), 5.0);
+  return mix(color, mix(hazeFar, hazeSun, s), 1.0 - (1.0 - mist) * exp(-pow(d * hazeAmount, 1.25)));
+}
+`;
+
+// the rough's color at a point, shared so the blades match the ground they stand on
+export const ROUGH_GLSL = /* glsl */ `
+uniform sampler2D noiseMap;
+vec3 roughColor(vec2 p) {
+  float big = textureLod(noiseMap, p / 210.0, 0.0).b;
+  float mid = textureLod(noiseMap, p / 34.0, 1.0).b;
+  vec3 c = mix(vec3(0.036, 0.074, 0.014), vec3(0.074, 0.103, 0.023), smoothstep(0.25, 0.75, big * 0.55 + mid * 0.45));
+  return c;
+}
+`;
+
+// a repeatable random number between 0 and 1. sin free, so it looks the same on every gpu
+export const HASH_GLSL = /* glsl */ `
+float hash12(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031 + 0.0007);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+`;
+
+// a tiling picture with four kinds of noise: r fine grain, g clumps, b soft clouds, a long thin streaks
+export function noiseTexture(): THREE.DataTexture {
+  const N = 256;
+  const data = new Uint8Array(N * N * 4);
+  // value noise that wraps around, so the tile has no seams
+  const layer = (cells: number, cellsY: number, seed: number) => {
+    const grid = new Float32Array(cells * cellsY);
+    let s = seed;
+    for (let i = 0; i < grid.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; grid[i] = s / 4294967296; }
+    return (x: number, y: number) => {
+      const gx = (x / N) * cells, gy = (y / N) * cellsY;
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const fx = gx - ix, fy = gy - iy;
+      const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+      const at = (a: number, b: number) => grid[(b % cellsY) * cells + (a % cells)];
+      return (at(ix, iy) * (1 - u) + at(ix + 1, iy) * u) * (1 - v) + (at(ix, iy + 1) * (1 - u) + at(ix + 1, iy + 1) * u) * v;
+    };
+  };
+  const fine = [layer(128, 128, 1), layer(256, 256, 2)];
+  const clump = [layer(24, 24, 3), layer(48, 48, 4), layer(96, 96, 5)];
+  const soft = [layer(4, 4, 6), layer(9, 9, 7), layer(19, 19, 8), layer(40, 40, 9)];
+  const streak = [layer(128, 16, 10), layer(64, 8, 11)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4;
+    data[i] = 255 * (0.5 * fine[0](x, y) + 0.5 * fine[1](x, y));
+    data[i + 1] = 255 * (0.45 * clump[0](x, y) + 0.33 * clump[1](x, y) + 0.22 * clump[2](x, y));
+    data[i + 2] = 255 * (0.45 * soft[0](x, y) + 0.28 * soft[1](x, y) + 0.17 * soft[2](x, y) + 0.1 * soft[3](x, y));
+    data[i + 3] = 255 * (0.6 * streak[0](x, y) + 0.4 * streak[1](x, y));
+  }
+  const tex = new THREE.DataTexture(data, N, N);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 2;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// draws one full screen triangle with a shader into a target, for baking maps on the gpu
+const bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+export function bakePass(
+  renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, fragmentShader: string, uniforms: Record<string, THREE.IUniform>,
+) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position, 1.0); }',
+    fragmentShader, uniforms, depthTest: false, depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  renderer.setRenderTarget(target);
+  renderer.render(mesh, bakeCamera);
+  renderer.setRenderTarget(null);
+  geo.dispose();
+  mat.dispose();
+}

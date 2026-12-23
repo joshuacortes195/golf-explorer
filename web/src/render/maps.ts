@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import type { Land } from '../course/land.ts';
+import { HoleLine } from './rig.ts';
+import { HASH_GLSL, HEIGHT_GLSL, SUN, bakePass, shared } from './shared.ts';
+
+// all the course maps the shaders read. they're made on the gpu once per course, so nothing extra gets downloaded
+export type CourseMaps = { error: THREE.DataTexture | null; dispose(): void };
+
+const target = (w: number, h: number, filter: THREE.MinificationTextureFilter = THREE.LinearMipmapLinearFilter) => {
+  const t = new THREE.WebGLRenderTarget(w, h, {
+    depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: filter, generateMipmaps: filter !== THREE.LinearFilter,
+  });
+  t.texture.anisotropy = 4;
+  return t;
+};
+
+// uploads the grids and bakes: slopes, soft edged surface weights, mowing stripes, tree shadows and canopy heights
+export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float32Array, phone: boolean): CourseMaps {
+  const { info, surface, error } = land.course;
+  const limit = Math.min(renderer.capabilities.maxTextureSize, phone ? 2048 : 4096);
+
+  // heights as plain floats, read corner by corner in the vertex shaders
+  const heightMap = new THREE.DataTexture(land.heights, land.cols, land.rows, THREE.RedFormat, THREE.FloatType);
+  heightMap.needsUpdate = true;
+  // the land around the course sits near the course's low end, so you look out over it and not up at a wall
+  const some = Float32Array.from({ length: Math.ceil(land.heights.length / 97) }, (_, i) => land.heights[i * 97]).sort();
+  shared.heightMap.value = heightMap;
+  shared.heightInfo.value.set(land.cols, land.rows, land.cell, some[Math.floor(some.length * 0.15)]);
+  shared.halfSize.value.set(land.halfX, land.halfZ);
+
+  // slope map: r and g hold the slope along x and z, b how hollow the ground is for a touch of shade in dips
+  const slope = target(Math.min(limit, land.cols), Math.min(limit, land.rows));
+  bakePass(renderer, slope, /* glsl */ `
+    varying vec2 vUv;
+    ${HEIGHT_GLSL}
+    void main() {
+      vec2 p = (vUv * 2.0 - 1.0) * halfSize;
+      float e = heightInfo.z;
+      float l = groundAt(p - vec2(e, 0.0)), r = groundAt(p + vec2(e, 0.0));
+      float u = groundAt(p - vec2(0.0, e)), d = groundAt(p + vec2(0.0, e));
+      vec2 s = vec2(r - l, d - u) / (2.0 * e);
+      float wide = 4.0;
+      float around = groundAt(p + vec2(wide, 0.0)) + groundAt(p - vec2(wide, 0.0)) + groundAt(p + vec2(0.0, wide)) + groundAt(p - vec2(0.0, wide));
+      float hollow = around * 0.25 - groundAt(p);
+      // squeezed so gentle slopes, most of a golf course, get most of the steps
+      vec2 packed = sign(s) * sqrt(min(abs(s) / 2.0, 1.0));
+      gl_FragColor = vec4(packed * 0.5 + 0.5, clamp(hollow * 0.8 + 0.5, 0.0, 1.0), 1.0);
+    }`, { heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize });
+  slope.texture.anisotropy = 1;
+  shared.slopeMap.value = slope.texture;
+
+  // surface numbers go up as they are, then get turned into soft weights
+  const s = info.surface;
+  const ids = new THREE.DataTexture(surface, s.cols, s.rows, THREE.RedFormat, THREE.UnsignedByteType);
+  ids.unpackAlignment = 1;
+  ids.needsUpdate = true;
+  const pick = /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D ids;
+    uniform vec2 size;
+    uniform float cell;
+    float idAt(ivec2 p) { return floor(texelFetch(ids, clamp(p, ivec2(0), ivec2(size) - 1), 0).r * 255.0 + 0.5); }
+  `;
+  const idUniforms = { ids: { value: ids }, size: { value: new THREE.Vector2(s.cols, s.rows) }, cell: { value: s.cell } };
+  // a: fairway, green, sand, water
+  const big = Math.min(1, limit / Math.max(s.cols, s.rows));
+  const coverA = target(Math.round(s.cols * big), Math.round(s.rows * big));
+  bakePass(renderer, coverA, `${pick}
+    void main() {
+      ivec2 c = ivec2(vUv * size);
+      vec4 sum = vec4(0.0); float total = 0.0;
+      for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        float w = exp(-float(x * x + y * y) * 0.35);
+        float id = idAt(c + ivec2(x, y));
+        sum += w * vec4(id == 1.0, id == 2.0, id == 4.0, id == 5.0);
+        total += w;
+      }
+      gl_FragColor = sum / total;
+    }`, idUniforms);
+  shared.coverA.value = coverA.texture;
+  // b: path, tee, trees or out of bounds, and which way each fairway stripe was mowed
+  const small = Math.min(0.5, limit / 2 / Math.max(s.cols, s.rows)) * (s.cell < 0.75 ? 1 : 2);
+  const coverB = target(Math.round(s.cols * small), Math.round(s.rows * small));
+  const lanes = bakeLanes(renderer, land, coverB.width, coverB.height);
+  bakePass(renderer, coverB, `${pick}
+    uniform sampler2D lanes;
+    void main() {
+      ivec2 c = ivec2(vUv * size);
+      vec3 sum = vec3(0.0); float total = 0.0;
+      for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        float w = exp(-float(x * x + y * y) * 0.3);
+        float id = idAt(c + ivec2(x, y));
+        sum += w * vec3(id == 6.0, id == 3.0, id >= 7.0);
+        total += w;
+      }
+      gl_FragColor = vec4(sum / total, texture2D(lanes, vUv).r);
+    }`, { ...idUniforms, lanes: { value: lanes.texture } });
+  shared.coverB.value = coverB.texture;
+  ids.dispose();
+  lanes.dispose();
+
+  // shade map: r how much sun the trees block, g shade right under them, b how tall the canopy is over 40 m
+  const shade = target(Math.min(limit, 2048), Math.min(limit, 2048));
+  shade.texture.anisotropy = 1;
+  bakeShade(renderer, shade, trees);
+  shared.shadeMap.value = shade.texture;
+
+  // the height error, r is the error and g says if anything was measured there
+  let errorMap: THREE.DataTexture | null = null;
+  if (info.error && error) {
+    const rg = new Uint8Array(error.length * 2);
+    for (let i = 0; i < error.length; i++) {
+      rg[i * 2] = error[i] === 255 ? 0 : error[i];
+      rg[i * 2 + 1] = error[i] === 255 ? 0 : 255;
+    }
+    errorMap = new THREE.DataTexture(rg, info.error.cols, info.error.rows, THREE.RGFormat, THREE.UnsignedByteType);
+    errorMap.unpackAlignment = 1;
+    errorMap.magFilter = THREE.LinearFilter;
+    errorMap.minFilter = THREE.LinearMipmapLinearFilter;
+    errorMap.generateMipmaps = true;
+    errorMap.needsUpdate = true;
+  }
+  return {
+    error: errorMap,
+    dispose() {
+      for (const t of [heightMap, slope, coverA, coverB, shade, errorMap]) t?.dispose();
+    },
+  };
+}
+
+// the mowing stripes, bands 5.5 m wide that run alongside each hole. every short piece of a hole line paints the ground around
+// it, and the depth test keeps the closest line where two holes sit side by side
+function bakeLanes(renderer: THREE.WebGLRenderer, land: Land, w: number, h: number): THREE.WebGLRenderTarget {
+  const out = new THREE.WebGLRenderTarget(w, h, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  const pieces: number[] = [];
+  for (const hole of land.course.info.holes) {
+    const { points } = new HoleLine(hole, 30);
+    for (let i = 1; i < points.length; i++) pieces.push(...points[i - 1], ...points[i]);
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute('piece', new THREE.InstancedBufferAttribute(new Float32Array(pieces), 4));
+  geo.instanceCount = pieces.length / 4;
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { halfSize: shared.halfSize },
+    vertexShader: /* glsl */ `
+      attribute vec4 piece; uniform vec2 halfSize; varying vec2 vP; varying vec4 vPiece;
+      void main() {
+        vPiece = piece;
+        vP = (piece.xy + piece.zw) * 0.5 + position.xy * (80.0 + distance(piece.xy, piece.zw) * 0.5);
+        gl_Position = vec4(vP / halfSize, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vP; varying vec4 vPiece;
+      void main() {
+        vec2 d = vPiece.zw - vPiece.xy, a = vP - vPiece.xy;
+        float t = clamp(dot(a, d) / max(dot(d, d), 1e-4), 0.0, 1.0);
+        float off = length(a - d * t);
+        gl_FragColor = vec4(0.5 + 0.5 * sin(sign(d.x * a.y - d.y * a.x) * off * 3.14159 / 5.5));
+        gl_FragDepth = clamp(off / 200.0, 0.0, 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  renderer.setRenderTarget(out);
+  renderer.clear();
+  renderer.render(mesh, new THREE.Camera());
+  renderer.setRenderTarget(null);
+  geo.dispose();
+  mat.dispose();
+  return out;
+}
+
+// one flat square per tree, three times over: its shadow stretched away from the sun, the dark spot under it, and its height
+function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, trees: Float32Array) {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const data = new THREE.InstancedInterleavedBuffer(trees, 5);
+  geo.setAttribute('spot', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  geo.setAttribute('size', new THREE.InterleavedBufferAttribute(data, 2, 3));
+  geo.instanceCount = trees.length / 5;
+  const flat = new THREE.Vector2(-SUN.x, -SUN.z).normalize();
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize,
+      away: { value: flat }, reach: { value: Math.hypot(SUN.x, SUN.z) / SUN.y }, mode: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 spot; attribute vec2 size;
+      uniform vec2 away; uniform float reach; uniform int mode;
+      varying vec2 vAt; varying vec2 vSpot; varying float vTall;
+      ${HEIGHT_GLSL}
+      void main() {
+        vAt = position.xy * 1.15; vSpot = spot.xy; vTall = size.x;
+        vec2 p = spot.xy;
+        if (mode == 0) {
+          // the crown's middle lands where the sun line through it meets the ground, found in three tries for slopes
+          float up = size.x * 0.6, t = up * reach;
+          for (int i = 0; i < 3; i++) t = clamp((spot.z + up - groundAt(spot.xy + away * t)) * reach, 0.0, up * reach * 2.0);
+          vec2 side = vec2(-away.y, away.x);
+          p += away * t + away * vAt.x * length(vec2(size.y, size.x * 0.4 * reach)) + side * vAt.y * size.y;
+        } else p += vAt * size.y * (mode == 1 ? 1.5 : 1.0);
+        gl_Position = vec4(p / halfSize, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform int mode;
+      varying vec2 vAt; varying vec2 vSpot; varying float vTall;
+      ${HASH_GLSL}
+      void main() {
+        // a ragged edge, so the shadow reads as leaves
+        float a = atan(vAt.y, vAt.x);
+        float r = length(vAt) * (1.0 + 0.10 * sin(a * 5.0 + vSpot.x) + 0.07 * sin(a * 9.0 + vSpot.y));
+        if (mode == 0) gl_FragColor = vec4((1.0 - smoothstep(0.75, 1.05, r)) * 0.92, 0.0, 0.0, 0.0);
+        else if (mode == 1) gl_FragColor = vec4(0.0, 0.75 * (1.0 - smoothstep(0.1, 1.0, r)), 0.0, 0.0);
+        else gl_FragColor = vec4(0.0, 0.0, r < 1.0 ? vTall / 40.0 * sqrt(1.0 - 0.7 * r * r) : 0.0, 0.0);
+      }`,
+    depthTest: false, depthWrite: false, transparent: true,
+    // the darkest one wins, so two overlapping shadows aren't twice as dark
+    blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  const camera = new THREE.Camera();
+  const old = renderer.getClearColor(new THREE.Color()), oldAlpha = renderer.getClearAlpha();
+  const auto = renderer.autoClear;
+  renderer.autoClear = false;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(out);
+  renderer.clear();
+  if (trees.length) for (let mode = 0; mode < 3; mode++) {
+    material.uniforms.mode.value = mode;
+    renderer.render(mesh, camera);
+  }
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(old, oldAlpha);
+  renderer.autoClear = auto;
+  geo.dispose();
+  material.dispose();
+}

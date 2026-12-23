@@ -1,0 +1,54 @@
+import type { Game } from '../game/game.ts';
+import { setState, useGame } from '../game/store.ts';
+import { Icon } from './icons.tsx';
+
+// the first screen: pick a course, then fly it or play it
+export function Menu({ game }: { game: Game }) {
+  const courses = useGame((s) => s.courses);
+  const course = useGame((s) => s.course);
+  const made = useGame((s) => s.made);
+  if (!course) return null;
+  const par = course.holes.reduce((n, h) => n + h.par, 0);
+  return (
+    <main className="menu">
+      <div className="menu-box">
+        <h1 className="title">Golf Explorer</h1>
+        <p className="lead">{made ? 'A made up course to try things on. Fly it, then play it.' : 'Real courses, rebuilt from public laser scans of the ground. Fly one, then play it.'}</p>
+        {courses.length > 1 && (
+          <ul className="courses" aria-label="Courses">
+            {courses.map((c) => (
+              <li key={c.id}>
+                <button type="button" aria-pressed={c.id === course.id} onClick={() => { if (c.id !== course.id) void game.load(c.id); }}>
+                  <strong>{c.name}</strong>
+                  <span>{c.place}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="picked">
+          <h2>{course.name}</h2>
+          <p className="quiet">{course.place}. {course.holes.length} holes, par {par}.</p>
+        </div>
+        <div className="row">
+          <button type="button" className="button solid" onClick={() => game.explore('fly')}>Fly the course</button>
+          <button type="button" className="button" onClick={() => game.play()}>Play</button>
+          <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>
+        </div>
+      </div>
+      <Credits />
+    </main>
+  );
+}
+
+// who the data comes from, always one tap or less away
+export function Credits() {
+  const made = useGame((s) => s.made);
+  if (made) return <p className="credits">This practice course is made up. Real ones use ground data from the U.S. Geological Survey and maps © OpenStreetMap contributors.</p>;
+  return (
+    <p className="credits">
+      Ground data from the <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noreferrer">U.S. Geological Survey 3D Elevation Program</a>.
+      Holes and surfaces © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.
+    </p>
+  );
+}
