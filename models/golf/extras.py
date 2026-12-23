@@ -6,8 +6,8 @@ import numpy as np
 
 from .materials import image, make
 from .shapes import Shell, circle, lathe
-from .specs import (BALL_RADIUS, DIMPLE_DEPTH, DIMPLE_DIAMETER, DIMPLES, FLAG_HEIGHT, HOLE_DEPTH,
-                    TEE_ABOVE_GROUND, TEE_LENGTH)
+from .specs import (BALL_RADIUS, DIMPLE_DEPTH, DIMPLE_DIAMETER, DIMPLES, FLAG_HEIGHT, HOLE_DEPTH, HOLE_WIDTH,
+                    LINER_DROP, TEE_ABOVE_GROUND, TEE_LENGTH)
 
 
 def dimple_centers():
@@ -161,18 +161,67 @@ def build_flag(mats, coll):
             (top - 20, 10.2), (top - 11, 11.5), (top - 3, 8.8), (top, 3.0)]
     lathe(s, [0, 0, 0], [0, 0, 1.0], prof, lambda i: "white" if i < 5 else "gloss", 20)
     pole = s.build("pole", mats, coll)
-    # cloth with a breeze in it. it's thin but has two sides
+    # cloth in a light breeze. each row is walked along step by step so the fabric bends without stretching
+    long, tall = 510.0, 355.0
+    hem = 15.0
+    # rows and columns bunch up at the hem so the fold and the stitching have real edges
+    ins = [0, 2, hem - 3.0, hem - 1.6, hem]
+    us = np.concatenate([[0, 6, 14, 16], np.linspace(28, long - hem - 9, 38), [long - i for i in ins[::-1]]])
+    vs = np.concatenate([ins, np.linspace(hem + 14, tall - hem - 14, 15), [tall - i for i in ins[::-1]]])
+    u, v = np.meshgrid(us, vs)
+    a, b = u / long, v / tall
+    wave = (np.sin(a * 8.6 - b * 1.5 + 0.3) * 40 * a ** 0.75 + np.sin(a * 15.5 + b * 2.6) * 8 * a
+            + np.sin((a * 0.8 + b) * 11.0) * 5.5 * a * (1.2 - a) + 10 * a * (b - 0.4))
+    dy = np.diff(wave, axis=1)
+    dx = np.sqrt(np.maximum(np.diff(u, axis=1) ** 2 - dy ** 2, (np.diff(u, axis=1) * 0.35) ** 2))
+    x = np.concatenate([np.zeros((len(vs), 1)), np.cumsum(dx, axis=1)], axis=1)
+    # weight pulls the loose end down, and the lower corner curls in a little
+    sag = 78 * a ** 1.9 + 9 * np.sin(a * 7 + b * 2) * a
+    x = x + 9.5 - 34 * a ** 2 * b ** 2
+    z = top - 45 - v - sag
+    mid = np.dstack([x, wave, z])
+    # the hem is folded over, so it's thicker than the rest and rounded at the very edge
+    edge_gap = np.minimum(np.minimum(v, tall - v), long - u)
+    half = np.where(edge_gap < 1, 0.35, np.where(edge_gap < hem - 1, 1.15, 0.5))
+    along, down = np.gradient(mid, axis=1), np.gradient(mid, axis=0)
+    n = np.cross(along, down)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    front, back = mid + n * half[..., None], mid - n * half[..., None]
+
+    def fabric(i, j):
+        # which part of the cloth a square belongs to: plain, hem or the stitch line
+        g = min(vs[i] + vs[i + 1], 2 * tall - vs[i] - vs[i + 1], 2 * long - us[j] - us[j + 1]) / 2
+        return "cloth" if g > hem - 1 else "white" if hem - 3 < g < hem - 1.6 else "hem"
+
     s = Shell()
-    long, tall, thick = 500.0, 350.0, 1.2
-    cols, lines = 31, 9
-    u, v = np.meshgrid(np.linspace(0, 1, cols), np.linspace(0, 1, lines))
-    x = 6.0 + u * long * (1 - 0.09 * u)
-    z = top - 45 - v * tall - u ** 1.6 * 62 + np.sin(u * 9 + v * 1.5) * 13 * u
-    y = np.sin(u * 9.5 - v * 1.6) * 46 * u ** 0.8 + np.sin(u * 15 + v * 2.4) * 7 * u
-    front = np.dstack([x, y + thick / 2, z])
-    back = np.dstack([x, y - thick / 2, z])
-    s.grid(front, "cloth")
-    s.grid(back, "cloth")
-    edge = lambda g: np.vstack([g[0], g[1:, -1], g[-1, ::-1][1:], g[::-1, 0][1:-1]])
-    s.grid([edge(front), edge(back)], "cloth", closed=True)
-    return [pole, s.build("cloth", mats, coll, crease=60)]
+    s.grid(front, fabric)
+    s.grid(back, fabric)
+    rim = lambda g: np.vstack([g[0], g[1:, -1], g[-1, ::-1][1:], g[::-1, 0][1:-1]])
+    s.grid([rim(front), rim(back)], "hem", closed=True)
+    cloth = s.build("cloth", mats, coll, crease=65)
+    # sleeve that slides over the stick
+    s = Shell()
+    z0, z1 = top - 45 - tall + 1, top - 46
+    prof = [(z0, 7.3), (z0 + 0.6, 9.0), (z0 + 12, 9.6), (z0 + 14, 9.2), (z1 - 14, 9.2), (z1 - 12, 9.6), (z1 - 0.6, 9.0), (z1, 7.3)]
+    lathe(s, [0, 0, 0], [0, 0, 1.0], prof, "hem", 20)
+    return [pole, cloth, s.build("sleeve", mats, coll)]
+
+
+def build_cup(mats, coll):
+    # the hole. zero is the grass, an inch of bare soil shows first and then the white liner
+    r = HOLE_WIDTH / 2
+    s = Shell()
+    # soil ring, a closed band so it looks right from inside and out
+    ring = lambda rad, z: circle([0, 0, z], rad, [1, 0, 0], [0, 1, 0], 64)
+    s.grid([ring(r, 0), ring(r, -LINER_DROP - 1), ring(r + 4, -LINER_DROP - 1), ring(r + 4, -1.5), ring(r, 0)], "soil", closed=True)
+    soil = s.build("soil", mats, coll, crease=40)
+    # liner: rounded lip, straight wall, floor with a raised collar that holds the stick
+    s = Shell()
+    lip, floor, wall = -LINER_DROP, -HOLE_DEPTH, 2.4
+    out = r - 0.2
+    prof = [(out, lip - 1.2), (out - 0.4, lip - 0.35), (out - 1.2, lip), (out - wall + 0.4, lip - 0.35), (out - wall, lip - 1.2),
+            (out - wall - 0.5, floor + 4), (out - wall - 1.8, floor + 1.2), (out - wall - 4.5, floor),
+            (22, floor), (17, floor + 1), (13.5, floor + 7), (12.6, floor + 8), (11, floor + 8), (10.2, floor + 7.2), (10.0, floor),
+            (0.01, floor), (0.01, floor - 3), (out - 2, floor - 3), (out, floor - 1), (out, lip - 1.2)]
+    s.grid([ring(a, z) for a, z in prof], "liner", closed=True)
+    return [soil, s.build("liner", mats, coll, crease=50)]

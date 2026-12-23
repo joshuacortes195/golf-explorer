@@ -13,9 +13,14 @@ from .specs import INCH
 # how each head is shaped. rear is how high the back edge floats, belly is how round the sole is
 LOOKS = {
     "driver": dict(widest=0.40, rear=25, square=2.35, crown="carbon", hosel_t=-43, neck=27, dome=8, tail=2.5, foot_x=0),
-    "fairway": dict(widest=0.38, rear=15, square=2.3, crown="gloss", hosel_t=-41, neck=31, dome=4.5, tail=2.4, foot_x=0),
-    "hybrid": dict(widest=0.30, rear=15, square=2.4, crown="black", hosel_t=-41.5, neck=33, dome=3.5, tail=2.3, foot_x=0),
+    "fairway": dict(widest=0.38, rear=15, square=2.3, crown="gloss", hosel_t=-41, neck=31, dome=4.5, tail=2.4, foot_x=0,
+                    slot=30, rail=19, runner=1.3),
+    "hybrid": dict(widest=0.30, rear=15, square=2.4, crown="black", hosel_t=-41.5, neck=33, dome=3.5, tail=2.3, foot_x=0,
+                   slot=28, rail=17, runner=1.5),
 }
+
+# the slot behind the face on fairway woods and hybrids, as a share of the head depth
+SLOT = (0.185, 0.225)
 
 
 def power(x, p):
@@ -39,7 +44,8 @@ def build_wood(spec, mats, coll):
         n = np.column_stack([np.ones_like(t), t / spec["bulge"], math.tan(loft) + (z - zc) / spec["roll"]])
         return n / np.linalg.norm(n, axis=1)[:, None]
 
-    N = 64
+    plain = spec["look"] == "driver"
+    N = 64 if plain else 88
     th = np.linspace(0, 2 * np.pi, N, endpoint=False)
     c, si = np.cos(th), np.sin(th)
 
@@ -71,6 +77,13 @@ def build_wood(spec, mats, coll):
         z = np.where(si > 0, seam + up * crown, seam - dn * belly)
         # toe side sits a touch higher than the heel, like the real thing
         z = z + np.where(si > 0, 1, 0.55) * (0.075 + 0.03 * (1 - f) ** 4) * t * tail * np.abs(si) * (1 - 0.6 * f)
+        if not plain:
+            # sole details: a slot behind the face, and two runners that glide over the grass
+            under = np.where(si < -0.3, 1.0, 0.0)
+            middle = 1 - smoothstep(look["slot"] - 2, look["slot"], np.abs(t))
+            z = z + under * middle * 1.7 * (SLOT[0] < f < SLOT[1])
+            along = smoothstep(0.30, 0.42, f) * (1 - smoothstep(0.62, 0.80, f))
+            z = z - under * along * look["runner"] * np.exp(-((np.abs(t) - look["rail"]) / 3.6) ** 2)
         t = t + 4.5 + 2.0 * f
         return t, z
 
@@ -78,6 +91,9 @@ def build_wood(spec, mats, coll):
     t0, z0 = section(0)
     S = np.column_stack([face_x(t0, z0), t0, z0])
     pf = np.concatenate([np.linspace(0.045, 0.62, 12), 0.62 + 0.38 * np.sin(np.linspace(0.13, np.pi / 2, 15))])
+    if not plain:
+        # extra rings where the slot starts and stops, so its walls stay crisp
+        pf = np.sort(np.concatenate([pf[(pf < 0.15) | (pf > 0.26)], [0.158, 0.172, SLOT[0] - 0.003, SLOT[0] + 0.003, 0.205, SLOT[1] - 0.003, SLOT[1] + 0.003, 0.25]]))
     rows = []
     span = D
     front = lead + math.tan(loft) * zc
@@ -110,11 +126,28 @@ def build_wood(spec, mats, coll):
             return "titanium"
         if top:
             return "gloss" if i < 6 and crown == "carbon" else crown
+        if not plain:
+            # bright front, dark slot, satin plate down the middle with a thin colour line on each side
+            f = pf[min(max(i - 4, 0), len(pf) - 1)]
+            across = abs(ts[i][j] + ts[i][(j + 1) % N]) / 2
+            if SLOT[0] - 0.004 < f < SLOT[1] and across < look["slot"] - 1:
+                return "black"
+            if f < SLOT[1]:
+                return "titanium"
+            # the plate and its lines follow the mesh columns, so their edges run smooth
+            if f > 0.88 or j not in plate:
+                return "dark"
+            return "accent" if j in (plate[0], plate[-1]) else "satin"
         if i < 7:
             return "titanium"
         # driver sole: metal spine down the middle, carbon panels either side
         return "carbon" if crown == "carbon" and abs(c[j] + c[(j + 1) % N]) > 0.9 and i < 26 else "dark"
 
+    # how far each point is from the middle line of the sole
+    ts = [r[:, 1] - 4.5 for r in rings]
+    if not plain:
+        wide = ts[4 + int(np.argmin(np.abs(pf - 0.4)))]
+        plate = [j for j in range(N) if si[j] < -0.3 and abs(wide[j] + wide[(j + 1) % N]) / 2 < look["rail"] - 3]
     s.grid(rings, paint, closed=True)
     t, z = section(pf[-2])
     back = np.array([[front - span, rings[-1][:, 1].mean(), look["rear"] - low]])
@@ -233,7 +266,7 @@ def build_wood(spec, mats, coll):
         disc(front - D * 0.80, 6, 7.5, "back weight")
         disc(front - D * 0.20, -14, 5.5, "front weight")
     else:
-        disc(front - D * (0.30 if spec["look"] == "fairway" else 0.45), 5, 6.0, "sole weight")
+        disc(front - D * (0.50 if spec["look"] == "fairway" else 0.55), 5.5, 5.5, "sole weight")
 
     tip = 0.335 * INCH / 2 if spec["look"] != "hybrid" else 0.370 * INCH / 2
     parts.append(add_ferrule(mats, coll, spec["lie"], foot, top, R, tip, 20))

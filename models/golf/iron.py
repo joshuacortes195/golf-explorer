@@ -9,7 +9,7 @@ from .shapes import Shell, fill, gap_to, inside, resample, rounded_poly, round_c
 from .specs import HOSEL_RADIUS, INCH
 
 # where the thick part of a wedge's back steps down to the thin part (0 is the sole, 1 is the top)
-STEP = (0.22, 0.36)
+STEP = (0.28, 0.42)
 
 
 def build_iron(spec, mats, coll):
@@ -61,16 +61,26 @@ def build_iron(spec, mats, coll):
     low = W * math.sin(sole_tilt)
     slope = (ht - hh) / (spec["blade"] - 16)
 
+    def scoop(t, q):
+        # a shallow dish in the thin part, deepest toward the toe
+        a = (np.asarray(t) - (heel_t + 48)) / 25
+        b = (q - rise(t) - 0.60) / 0.20
+        return 1.1 * np.exp(-(a ** 4) - b ** 2)
+
+    def rise(t):
+        # the ledge climbs toward the toe
+        return 0.15 * smoothstep(heel_t + 10, toe_t - 6, t)
+
     def depth(t, v):
         top = hh + np.minimum(np.asarray(t) - heel_t, spec["blade"] - 12) * slope
         low, deep = low_at(t), deep_at(t)
         q = np.clip((v - low) / (top - low), 0, 1.0)
         if wedge:
             # thick muscle low down, then a clean step to a thin blade
-            step = 1 - smoothstep(STEP[0], STEP[1], q)
+            step = 1 - smoothstep(STEP[0], STEP[1], q - rise(t))
             # the ledge fades in from the heel so it has no hard start
             step = step * smoothstep(heel_t + 1, heel_t + 26, t)
-            return T + np.maximum(deep - T, 0) * (0.45 * step + 0.55 * (1 - q) ** 1.6)
+            return T + np.maximum(deep - T, 0) * (0.45 * step + 0.55 * (1 - q) ** 1.6) - scoop(t, q)
         return T + (deep - T) * (1 - q) ** 1.15
 
     def depth_normal(t, v):
@@ -162,17 +172,30 @@ def build_iron(spec, mats, coll):
     extra = np.column_stack([gt.ravel(), gv.ravel()])
     # keep the filler points off the edge so there are no needle triangles
     extra = np.array([p for p in extra if gap_to(outline, p) > 1.4])
-    ridge = []
+    ridge, holes = [], []
     if wedge:
         # rows of points that follow the step, so it comes out as one clean line across the back
         extra = []
+        # three small drilled weights in the thick part
+        for k in range(3):
+            t = heel_t + 39 + k * 8.5
+            top = hh + (t - heel_t) * slope
+            a = np.arange(20) * 2 * np.pi / 20
+            spot = np.array([t, low_at(t) + 6.2 + rise(t) * 0.45 * (top - low_at(t))])
+            dot = lambda r: spot + r * np.column_stack([np.cos(a), np.sin(a)])
+            holes.append(dot(2.3))
+            rows = []
+            for r, d in ((2.3, 0), (2.1, 0.2), (2.05, 0.9)):
+                p = dot(r)
+                rows.append(place(p[:, 0], p[:, 1], depth(p[:, 0], p[:, 1]) - d) - drop)
+            s.grid(rows, lambda i, j: "satin" if i < 1 else "groove", closed=True)
+            s.cap(rows[-1], "accent")
         for q in (0.06, STEP[0], STEP[0] + 0.035, STEP[0] + 0.07, STEP[0] + 0.105, STEP[1], 0.55, 0.72, 0.86):
             ts = np.arange(heel_t + 2.5, toe_t, 2.5)
             top = hh + np.minimum(ts - heel_t, spec["blade"] - 12) * slope
-            row = np.column_stack([ts, low_at(ts) + q * (top - low_at(ts))])
-            row = np.array([p for p in row if gap_to(outline, p) > 0.8 and inside(outline, p[None])[0]])
+            row = np.column_stack([ts, low_at(ts) + (q + (rise(ts) if q > 0.1 else 0)) * (top - low_at(ts))])
+            row = np.array([p for p in row if gap_to(outline, p) > 0.8 and inside(outline, p[None])[0] and min(gap_to(h, p) for h in holes) > 0.7 and not any(inside(h, p[None])[0] for h in holes)])
             ridge += [(a, b) for a, b in zip(row[:-1], row[1:]) if b[0] - a[0] < 2.6]
-    holes = []
     if not wedge:
         # pocket: a rounded four sided hole with a soft lip, sloped walls and a floor just behind the face
         floor = 3.0
@@ -231,6 +254,11 @@ def build_iron(spec, mats, coll):
         b_dir = np.array([0, math.sin(a), math.cos(a)])
         m = smoothstep(0, 1, d / reach)
         flat = shape * (1 - m) + round_shape * m
+        # never let the neck get slimmer than the hosel it's turning into, or it looks pinched
+        far = np.linalg.norm(flat, axis=1)
+        least = HOSEL_RADIUS * smoothstep(0, 0.6, d / reach)
+        full = (far ** 5 + least ** 5) ** 0.2
+        flat = flat * ((full * (1 - m) + far * m) / far)[:, None]
         rows.append(spot + np.array([mid[0] * (1 - m), 0, 0]) + np.outer(flat[:, 0], [1, 0, 0]) + np.outer(flat[:, 1], b_dir))
     top = 64.0 if not wedge else 68.0
     for d, r in ((top - 0.8, HOSEL_RADIUS), (top - 0.2, HOSEL_RADIUS - 0.25), (top, HOSEL_RADIUS - 0.8)):

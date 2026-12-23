@@ -109,7 +109,7 @@ def club(name):
     h = load(name)
     stand(h, name)
     mid = Vector((-0.02 if INFO[name]["loft"] < 20 else -0.01, -0.012, 0.032))
-    if name in ("driver", "wood3", "hybrid4"):
+    if name in ("driver", "wood3", "wood5", "hybrid4"):
         shoot(sc, (0.36, -0.20, 0.17), mid, 62, f"{name}_front.jpg")
         shoot(sc, (-0.34, -0.26, 0.26), mid + Vector((-0.015, 0, 0)), 62, f"{name}_back.jpg")
     elif name == "putter":
@@ -147,20 +147,40 @@ def small(name):
         sc = studio(2.6)
         load("flag").location = (0, 0, 0)
         shoot(sc, (2.2, -4.2, 1.35), (0.12, 0, 1.05), 60, "flag.jpg", 640, 800)
+        shoot(sc, (1.1, -1.9, 1.95), (0.24, 0, 1.78), 62, "flag_close.jpg")
+
+
+def cup():
+    # the hole cut into a patch of green, with the stick in and a ball next to it
+    sc = studio(0.5)
+    high, n = 0.15, 128
+    pts = [(r * math.cos(k * 2 * math.pi / n), r * math.sin(k * 2 * math.pi / n), high) for r in (0.054, 0.62) for k in range(n)]
+    me = bpy.data.meshes.new("green")
+    me.from_pydata(pts, [], [(k, n + k, n + (k + 1) % n, (k + 1) % n) for k in range(n)])
+    m = bpy.data.materials.new("green")
+    m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.09, 0.20, 0.05, 1)
+    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.9
+    me.materials.append(m)
+    sc.collection.objects.link(bpy.data.objects.new("green", me))
+    load("cup").location = (0, 0, high)
+    load("flag").location = (0, 0, high)
+    load("ball_high").location = (0.10, -0.03, high + 0.02135)
+    shoot(sc, (0.16, -0.30, high + 0.27), (0.015, 0, high - 0.01), 58, "cup.jpg")
 
 
 def group():
     # the full set fanned out on the floor, heads toward the camera
     sc = studio(1.3)
-    order = ["driver", "wood3", "hybrid4", "iron5", "iron7", "iron9", "wedge56", "putter"]
+    order = ["driver", "wood3", "wood5", "hybrid4", "iron3", "iron4", "iron5", "iron6", "iron7", "iron8", "iron9", "wedgePW", "wedge56", "putter"]
     for i, name in enumerate(order):
         h = load(name)
-        h.matrix_world = place_in_row(name, (i - 3.5) * 0.135)
+        h.matrix_world = place_in_row(name, (i - 6.5) * 0.12)
     load("ball_high").location = (0.02, -0.20, 0.02135)
     load("ball_high").location = (0.085, -0.225, 0.02135)
     t = load("tee")
     t.matrix_world = Matrix.Translation((-0.05, -0.21, 0.006)) @ Matrix.Rotation(math.radians(88), 4, "Y")
-    shoot(sc, (0.0, -1.25, 0.62), (0.0, 0.06, 0.05), 42, "group.jpg", 1440, 810)
+    shoot(sc, (0.0, -1.75, 0.80), (0.0, 0.06, 0.07), 37, "group.jpg", 1600, 760)
 
 
 def place_in_row(name, x):
@@ -174,4 +194,4 @@ def place_in_row(name, x):
 asked = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [*INFO, "grip", "group"]
 os.makedirs(OUT, exist_ok=True)
 for name in asked:
-    group() if name == "group" else grip() if name == "grip" else club(name) if INFO[name]["lie"] else small(name)
+    group() if name == "group" else grip() if name == "grip" else cup() if name == "cup" else club(name) if INFO[name]["lie"] else small(name)

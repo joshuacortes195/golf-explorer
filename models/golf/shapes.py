@@ -207,6 +207,8 @@ class Shell:
                 continue
             bf.material_index = used.index(m)
             bf[layer] = int(fl)
+        # catches the odd pair of matching points that rounded to different sides
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.003)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         if bm.calc_volume(signed=True) < 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)

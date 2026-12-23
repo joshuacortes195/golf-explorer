@@ -49,7 +49,7 @@ def milled_texture():
     return bumps_to_normals(0.5 + 0.5 * np.sin((y * 10 + 0.12 * np.sin(x * 2 * np.pi)) * 2 * np.pi), 0.55)
 
 
-def make(name, color, metal=0.0, rough=0.5, coat=0.0, texture=None, normal=None, strength=1.0, two_sided=False):
+def make(name, color, metal=0.0, rough=0.5, coat=0.0, texture=None, normal=None, strength=1.0, two_sided=False, soft=0.0):
     # one glTF friendly material
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -61,6 +61,9 @@ def make(name, color, metal=0.0, rough=0.5, coat=0.0, texture=None, normal=None,
     p.inputs["Roughness"].default_value = rough
     p.inputs["Coat Weight"].default_value = coat
     p.inputs["Coat Roughness"].default_value = 0.06
+    # soft gives cloth its slight glow at the edges
+    p.inputs["Sheen Weight"].default_value = soft
+    p.inputs["Sheen Roughness"].default_value = 0.5
     m.diffuse_color = (*color, 1)
     if texture:
         t = tree.nodes.new("ShaderNodeTexImage")
@@ -100,6 +103,9 @@ def library():
                        normal=image("milled lines", milled_texture(), True), strength=0.6),
         "wood": make("tee wood", (0.72, 0.50, 0.28), 0, 0.55),
         "pole": make("flagstick paint", (0.86, 0.80, 0.42), 0, 0.35, coat=0.4),
-        "cloth": make("flag cloth", (0.72, 0.035, 0.03), 0, 0.8, two_sided=True),
+        "cloth": make("flag cloth", (0.70, 0.03, 0.027), 0, 0.95, two_sided=True, soft=0.12),
+        "hem": make("flag hem", (0.50, 0.018, 0.016), 0, 0.95, two_sided=True, soft=0.12),
+        "liner": make("white liner", (0.84, 0.84, 0.82), 0, 0.35, coat=0.3),
+        "soil": make("soil", (0.085, 0.055, 0.032), 0, 0.95),
         "ball": make("ball paint", (0.88, 0.88, 0.87), 0, 0.28, coat=0.6),
     }

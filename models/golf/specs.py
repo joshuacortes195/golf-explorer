@@ -12,17 +12,30 @@ CLUBS = {
     "wood3": dict(kind="wood", length=43.0, loft=16.5, lie=57,
                   width=101, depth=81, height=38, face_width=87, face_height=34.5,
                   progression=16, bulge=280, roll=280, shaft="graphite", look="fairway"),
+    "wood5": dict(kind="wood", length=42.75, loft=18, lie=57.5,
+                  width=98, depth=76, height=37, face_width=85, face_height=33.5,
+                  progression=16, bulge=280, roll=280, shaft="graphite", look="fairway"),
     "hybrid4": dict(kind="wood", length=40.0, loft=21, lie=60.5,
                     width=97, depth=58, height=38, face_width=84, face_height=35,
                     progression=17, bulge=300, roll=400, shaft="graphite", look="hybrid"),
 
     # irons: heel and toe are how tall the face is at each end, sole is how wide the bottom is
-    "iron5": dict(kind="iron", length=38.25, loft=21, lie=61.3, blade=78, heel=28, toe=50,
-                  sole=18.5, topline=5.6, offset=6.93, bounce=2, back="cavity", shaft="steel"),
-    "iron7": dict(kind="iron", length=37.0, loft=27, lie=62.5, blade=77.5, heel=29, toe=53,
-                  sole=19.5, topline=5.6, offset=6.3, bounce=4, back="cavity", shaft="steel"),
-    "iron9": dict(kind="iron", length=36.0, loft=36, lie=63.5, blade=77, heel=30, toe=56.5,
-                  sole=20.5, topline=5.6, offset=5.3, bounce=6, back="cavity", shaft="steel"),
+    "iron3": dict(kind="iron", length=39.0, loft=19, lie=60, blade=78, heel=27.5, toe=48.5,
+                  sole=18, topline=5.6, offset=4.2, bounce=2, back="cavity", shaft="steel"),
+    "iron4": dict(kind="iron", length=38.5, loft=21, lie=60.5, blade=78, heel=27.5, toe=49,
+                  sole=18, topline=5.6, offset=3.8, bounce=2, back="cavity", shaft="steel"),
+    "iron5": dict(kind="iron", length=38.0, loft=23.5, lie=61, blade=78, heel=28, toe=50,
+                  sole=18.5, topline=5.6, offset=3.4, bounce=2, back="cavity", shaft="steel"),
+    "iron6": dict(kind="iron", length=37.5, loft=26.5, lie=61.5, blade=78, heel=28.5, toe=51.5,
+                  sole=19, topline=5.6, offset=3.0, bounce=3, back="cavity", shaft="steel"),
+    "iron7": dict(kind="iron", length=37.0, loft=30.5, lie=62, blade=77.5, heel=29, toe=53,
+                  sole=19.5, topline=5.6, offset=2.8, bounce=4, back="cavity", shaft="steel"),
+    "iron8": dict(kind="iron", length=36.5, loft=34.5, lie=62.5, blade=77, heel=29.5, toe=54.7,
+                  sole=20, topline=5.6, offset=2.5, bounce=5, back="cavity", shaft="steel"),
+    "iron9": dict(kind="iron", length=36.0, loft=38.5, lie=63, blade=77, heel=30, toe=56.5,
+                  sole=20.5, topline=5.6, offset=2.4, bounce=6, back="cavity", shaft="steel"),
+    "wedgePW": dict(kind="iron", length=35.75, loft=43, lie=63.5, blade=77, heel=30.5, toe=58.5,
+                    sole=21.5, topline=5.6, offset=2.3, bounce=7, back="cavity", shaft="steel"),
     "wedge56": dict(kind="iron", length=35.0, loft=56, lie=64, blade=77, heel=33, toe=63,
                     sole=26, topline=4.6, offset=3.2, bounce=12, back="muscle", shaft="steel"),
 
@@ -43,3 +56,5 @@ TEE_ABOVE_GROUND = 1.5 * INCH
 
 FLAG_HEIGHT = 84 * INCH   # 7 feet, measured from the bottom of the hole
 HOLE_DEPTH = 4 * INCH
+HOLE_WIDTH = 4.25 * INCH
+LINER_DROP = 1 * INCH      # the white liner starts this far below the grass
