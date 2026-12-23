@@ -39,7 +39,7 @@ const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k 
 
 // all the cameras. each view works out where it wants to be, and the real camera glides there. it never goes under the ground
 export class Rig {
-  readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 9000);
+  readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100000);
   view: View = 'orbit';
   ground: GroundFn = () => 0;
   // top of the trees around a point
@@ -63,6 +63,7 @@ export class Rig {
   still = false;
 
   private line: HoleLine | null = null;
+  private readonly routes = new WeakMap<Hole, { at: THREE.Vector3; look: THREE.Vector3 }[]>();
   private route: { at: THREE.Vector3; look: THREE.Vector3 }[] = [];
   private pin = new THREE.Vector3();
   private readonly want = new THREE.Vector3();
@@ -76,7 +77,13 @@ export class Rig {
   setHole(hole: Hole) {
     this.line = new HoleLine(hole);
     this.pin.set(hole.pin[0], this.ground(hole.pin[0], hole.pin[1]), hole.pin[1]);
-    this.planFlight();
+    // worked out once per hole
+    const known = this.routes.get(hole);
+    if (known) this.route = known;
+    else {
+      this.planFlight();
+      this.routes.set(hole, this.route);
+    }
   }
 
   resize(aspect: number) {
@@ -184,7 +191,7 @@ export class Rig {
       wantLook.lerpVectors(this.route[i].look, this.route[i + 1].look, f - i);
     } else if (this.view === 'aim') {
       // behind the ball, looking down the shot. lifting it slides the camera up and forward to see where the ball will land
-      const back = this.putting ? 4.2 : 6.8, up = this.putting ? 1.75 : 2.9;
+      const back = this.putting ? 2.9 : 3.9, up = this.putting ? 1.45 : 1.75;
       const fx = Math.sin(this.heading), fz = -Math.cos(this.heading);
       const l = this.lift * this.lift * (3 - 2 * this.lift);
       const tall = this.camera.aspect < 1 ? 1.15 : 1;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { CourseEntry, CourseInfo } from '../course/format.ts';
+import type { ModelInfo } from '../render/models.ts';
 
 export type Screen = 'loading' | 'menu' | 'explore' | 'play';
 export type Panel = 'data' | 'settings' | 'holes' | 'score' | null;
@@ -22,6 +23,9 @@ export type State = {
   flown: number;
   flying: boolean;
   panel: Panel;
+  // the club viewer: which model it shows, or null when it's closed. specs are the modeled clubs' own numbers
+  bag: string | null;
+  specs: Record<string, ModelInfo | undefined>;
   // the shot being set up
   club: number;
   power: number;
@@ -51,7 +55,7 @@ export type State = {
 
 let state: State = {
   screen: 'loading', progress: 0, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
-  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
+  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, bag: null, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
   yards: true, stimp: 10, windMax: 4, puttLine: true, errorMap: false, hasError: false,
 };

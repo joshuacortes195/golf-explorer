@@ -8,7 +8,6 @@ export const GRAVITY = 9.81;
 
 // dry air at sea level and 21 C
 export const AIR_DENSITY = 1.2;
-export const AIR_VISCOSITY = 1.82e-5;
 
 // the hole is 4.25 inches across in the rules of golf
 export const HOLE_RADIUS = 0.054;

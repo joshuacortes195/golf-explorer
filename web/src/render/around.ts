@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import type { Land } from '../course/land.ts';
+import { Surface } from '../physics/ground.ts';
+import { rng } from '../course/practice.ts';
+import { LIGHT_GLSL, shared } from './shared.ts';
+import { groundY } from './terrain.ts';
+
+// the sea: one flat round sheet out past the horizon, at the real sea level
+export function buildSea(level: number): THREE.Mesh {
+  // rings get wider with distance, a flat sheet doesn't need more
+  const geometry = new THREE.RingGeometry(1, 90000, 96, 24);
+  const at = geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    const r = Math.hypot(at.getX(i), at.getY(i));
+    const k = 90000 * (r / 90000) ** 4 / Math.max(r, 1);
+    at.setXYZ(i, at.getX(i) * k, 0, at.getY(i) * k);
+  }
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...shared, level: { value: level } },
+    vertexShader: /* glsl */ `
+      uniform float level; varying vec3 vAt;
+      void main() {
+        // stays under the camera, so the fine rings are always where you look down
+        vAt = vec3(position.x + cameraPosition.x, level, position.z + cameraPosition.z);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      uniform sampler2D noiseMap, farLand; uniform samplerCube skyMap; uniform float time; uniform vec4 farInfo;
+      varying vec3 vAt;
+      ${LIGHT_GLSL}
+      void main() {
+        vec3 to = vAt - cameraPosition;
+        float d = length(to);
+        vec3 look = -to / d;
+        // swell and chop at three sizes, each one fades before it gets smaller than a pixel
+        vec2 p = vAt.xz;
+        vec2 swell = texture2D(noiseMap, p / 640.0 + time * vec2(0.004, 0.002)).gb - 0.5;
+        vec2 wave = texture2D(noiseMap, p / 150.0 - time * vec2(0.008, 0.005)).gb - 0.5;
+        vec2 chop = texture2D(noiseMap, p / 37.0 + time * vec2(0.02, -0.011)).rg - 0.5;
+        vec2 tilt = swell * 0.07 + wave * 0.10 * exp(-d / 5000.0) + chop * 0.12 * exp(-d / 900.0);
+        vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
+        vec3 r = reflect(-look, n);
+        r.y = abs(r.y) + 0.05;
+        vec3 sky = textureCube(skyMap, vec3(-r.x, r.y, r.z)).rgb * 0.36;
+        // rough water never gets as mirror like as the plain formula says, waves tilt toward you
+        float shine = 0.02 + 0.55 * pow(1.0 - max(dot(look, n), 0.0), 5.0);
+        // paler and greener close to the shore
+        vec4 land = texture2D(farLand, p / (farInfo.xy * farInfo.z) + 0.5, 2.5);
+        float shore = 1.0 - land.b;
+        vec2 edge = abs(p) / (farInfo.xy * farInfo.z * 0.5);
+        shore *= 1.0 - smoothstep(0.9, 1.0, max(edge.x, edge.y));
+        vec3 deep = mix(vec3(0.010, 0.050, 0.085), vec3(0.030, 0.150, 0.150), smoothstep(0.05, 0.6, shore));
+        vec3 color = mix(deep * (skyColor * 0.9 + sunColor * 0.32), sky, shine);
+        // a line of surf where the sea meets land
+        float surf = smoothstep(0.42, 0.62, shore + (wave.x + chop.y) * 0.25 + 0.05 * sin(time * 0.6 + p.x * 0.02));
+        color = mix(color, vec3(0.75, 0.78, 0.78), surf * 0.55);
+        // the sun's glitter road
+        color += sunColor * pow(max(dot(normalize(reflect(-look, normalize(vec3(tilt.x * 1.6, 1.0, tilt.y * 1.6)))), sunDir), 0.0), 260.0) * 1.3;
+        // a sea haze that never quite hides the horizon
+        float s = pow(max(dot(-look, sunDir), 0.0), 5.0);
+        color = mix(color, mix(hazeFar, hazeSun, s), 0.80 * (1.0 - exp(-pow(d / 9000.0, 1.1))));
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+// towns: plain low boxes on built up ground near the course. only "there are buildings here" is real, each box is made up
+const MOST = 7000;
+export function buildTown(land: Land, phone: boolean): THREE.Mesh | null {
+  const info = land.course.info.far?.land;
+  if (!info || !land.farMap) return null;
+  const rand = rng(41);
+  const spots: number[][] = [];
+  const reach = 1900;
+  for (let z = -land.halfZ - reach; z < land.halfZ + reach; z += 27) for (let x = -land.halfX - reach; x < land.halfX + reach; x += 21) {
+    const r = rand(), a = rand(), b = rand(), c = rand();
+    if (land.farLand(x, z) !== 2 || r < 0.18) continue;
+    // on the course's own box only where the course map says it isn't golf
+    const over = Math.max(Math.abs(x) - land.halfX, Math.abs(z) - land.halfZ);
+    if (over < 0 && land.surface(x, z) !== Surface.Outside) continue;
+    const px = x + (a - 0.5) * 5, pz = z + (b - 0.5) * 6;
+    spots.push([px, groundY(land, px, pz), pz, 9 + 5 * a, 10 + 6 * b, 3.4 + (c > 0.93 ? 5 : 2.6 * b), c, Math.max(0, over)]);
+  }
+  if (!spots.length) return null;
+  // the closest ones win when there are too many
+  spots.sort((p, q) => p[7] - q[7]);
+  const n = Math.min(spots.length, phone ? MOST / 2 : MOST);
+  const geometry = new THREE.InstancedBufferGeometry();
+  // a box with a low pitched roof, 1 x 1 x 1, no floor
+  const v = { a: [-0.5, 0, -0.5], b: [0.5, 0, -0.5], c: [0.5, 0, 0.5], d: [-0.5, 0, 0.5], e: [-0.5, 0.7, -0.5], f: [0.5, 0.7, -0.5], g: [0.5, 0.7, 0.5], h: [-0.5, 0.7, 0.5], i: [0, 1, -0.5], j: [0, 1, 0.5] };
+  const faces: number[][][] = [
+    [v.a, v.e, v.f, v.b], [v.c, v.g, v.h, v.d], [v.b, v.f, v.g, v.c], [v.d, v.h, v.e, v.a], [v.e, v.i, v.i, v.f], [v.g, v.j, v.j, v.h],
+    [v.f, v.i, v.j, v.g], [v.h, v.j, v.i, v.e],
+  ];
+  const position: number[] = [], normal: number[] = [], roof: number[] = [];
+  faces.forEach((f, k) => {
+    const n3 = new THREE.Vector3().subVectors(new THREE.Vector3(...f[1]), new THREE.Vector3(...f[0]))
+      .cross(new THREE.Vector3().subVectors(new THREE.Vector3(...f[3]), new THREE.Vector3(...f[0]))).normalize();
+    for (const i of [0, 1, 2, 0, 2, 3]) { position.push(...f[i]); normal.push(n3.x, n3.y, n3.z); roof.push(k > 5 ? 1 : 0); }
+  });
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('roof', new THREE.Float32BufferAttribute(roof, 1));
+  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(spots.slice(0, n).flatMap((s) => s.slice(0, 7))), 7);
+  geometry.setAttribute('spot', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  geometry.setAttribute('size', new THREE.InterleavedBufferAttribute(data, 4, 3));
+  geometry.instanceCount = n;
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...shared },
+    vertexShader: /* glsl */ `
+      attribute vec3 spot; attribute vec4 size; attribute float roof;
+      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying float vUp;
+      void main() {
+        // each block of town is turned its own way
+        float turn = floor(sin(floor(spot.x / 260.0) * 12.9 + floor(spot.z / 260.0) * 78.2) * 3.0) * 0.4;
+        float c = cos(turn), s = sin(turn);
+        vec3 q = vec3(position.x * size.x, position.y * size.z, position.z * size.y);
+        // the walls reach down a bit, so houses on a slope don't float
+        if (position.y < 0.01) q.y = -3.0;
+        vAt = spot + vec3(q.x * c - q.z * s, q.y, q.x * s + q.z * c);
+        vN = vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c);
+        vRoof = roof; vPick = size.w; vUp = position.y;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying float vUp;
+      ${LIGHT_GLSL}
+      void main() {
+        vec3 wall = mix(vec3(0.30, 0.27, 0.22), vec3(0.36, 0.35, 0.33), fract(vPick * 7.0));
+        vec3 tiles = vPick < 0.55 ? mix(vec3(0.19, 0.095, 0.060), vec3(0.23, 0.13, 0.085), fract(vPick * 13.0)) : mix(vec3(0.10, 0.10, 0.10), vec3(0.20, 0.19, 0.175), fract(vPick * 17.0));
+        vec3 n = normalize(vN);
+        vec3 color = mix(wall, tiles, vRoof) * (sunColor * max(dot(n, sunDir), 0.0) + ambientAt(n)) * mix(0.55 + 0.6 * vUp, 1.0, vRoof);
+        gl_FragColor = vec4(addHaze(color, vAt), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}

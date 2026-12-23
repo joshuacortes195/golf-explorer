@@ -123,8 +123,23 @@ export class Trees {
       const shape = cone ? 4 + Math.floor(rand() * 2) : Math.floor(rand() * 4);
       list.push([t[i], t[i + 2], t[i + 1], tall, Math.max(r, tall * 0.14), rand(), shape]);
     }
+    // trees on the real land around, where its map says trees, and a few between the houses
+    if (land.farMap) {
+      const reach = 900;
+      for (let k = 0; k < 30000 && list.length < 26000; k++) {
+        const x = (rand() - 0.5) * 2 * (land.halfX + reach), z = (rand() - 0.5) * 2 * (land.halfZ + reach);
+        const keep = rand(), a = rand(), b = rand(), c = rand();
+        if (Math.abs(x) < land.halfX + 4 && Math.abs(z) < land.halfZ + 4) continue;
+        const kind = land.farLand(x, z);
+        // thinner further out, the ground's own color takes over there
+        const out = Math.max(Math.abs(x) - land.halfX, Math.abs(z) - land.halfZ) / reach;
+        if (keep > (kind === 1 ? 1 - 0.6 * out : kind === 2 ? 0.16 : kind === 0 ? 0.04 : 0)) continue;
+        const tall = 6 + 9 * a;
+        list.push([x, groundY(land, x, z), z, tall, tall * (0.24 + 0.14 * b), c, Math.floor(a * 97) % 9 === 0 ? 4 : Math.floor(b * 4)]);
+      }
+    }
     // clumps of scenery outside the box, so the course doesn't sit on an empty plain
-    for (let k = 0; k < 6000; k++) {
+    for (let k = 0; k < (land.farMap ? 0 : 6000); k++) {
       const x = (rand() - 0.5) * 2 * (land.halfX + 550), z = (rand() - 0.5) * 2 * (land.halfZ + 550);
       const keep = rand(), a = rand(), b = rand(), c = rand();
       if (Math.abs(x) < land.halfX + 4 && Math.abs(z) < land.halfZ + 4) continue;
@@ -148,6 +163,16 @@ export class Trees {
       this.tiles[this.tiles.length - 1].to = i + 1;
     });
     return data;
+  }
+
+  // every tree drawn, in the course file's own five number layout
+  spots(): Float32Array {
+    const n = this.data.length / STRIDE, out = new Float32Array(n * 5);
+    for (let i = 0; i < n; i++) {
+      const a = i * STRIDE;
+      out.set([this.data[a], this.data[a + 2], this.data[a + 1], this.data[a + 3], this.data[a + 4]], i * 5);
+    }
+    return out;
   }
 
   // sorts trees into leafy and flat ones for this camera, nearest tiles first so the ones behind get skipped pixel by pixel

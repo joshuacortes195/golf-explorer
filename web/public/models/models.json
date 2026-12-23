@@ -21,11 +21,25 @@
     "length": 1.0922,
     "faceCenter": [
       0.0103,
-      -1.0899,
-      0.0322
+      -1.0895,
+      0.0324
     ],
-    "triangles": 8300,
-    "bytes": 205352
+    "triangles": 10844,
+    "bytes": 258240
+  },
+  {
+    "name": "wood5",
+    "file": "wood5.glb",
+    "loft": 18,
+    "lie": 57.5,
+    "length": 1.0858,
+    "faceCenter": [
+      0.0099,
+      -1.0837,
+      0.0329
+    ],
+    "triangles": 10840,
+    "bytes": 258512
   },
   {
     "name": "hybrid4",
@@ -35,11 +49,39 @@
     "length": 1.016,
     "faceCenter": [
       0.0095,
-      -1.013,
-      0.0348
+      -1.0122,
+      0.0352
     ],
-    "triangles": 8046,
-    "bytes": 200472
+    "triangles": 10588,
+    "bytes": 251848
+  },
+  {
+    "name": "iron3",
+    "file": "iron3.glb",
+    "loft": 19,
+    "lie": 60,
+    "length": 0.9906,
+    "faceCenter": [
+      -0.0037,
+      -0.9911,
+      0.0411
+    ],
+    "triangles": 7694,
+    "bytes": 183372
+  },
+  {
+    "name": "iron4",
+    "file": "iron4.glb",
+    "loft": 18,
+    "lie": 60.5,
+    "length": 0.9874,
+    "faceCenter": [
+      -0.0064,
+      -0.9876,
+      0.0414
+    ],
+    "triangles": 7692,
+    "bytes": 183516
   },
   {
     "name": "iron5",
@@ -53,6 +95,20 @@
       0.0416
     ],
     "triangles": 7614,
+    "bytes": 182404
+  },
+  {
+    "name": "iron6",
+    "file": "iron6.glb",
+    "loft": 24,
+    "lie": 62,
+    "length": 0.9557,
+    "faceCenter": [
+      -0.0076,
+      -0.9556,
+      0.0418
+    ],
+    "triangles": 7616,
     "bytes": 182428
   },
   {
@@ -67,7 +123,21 @@
       0.042
     ],
     "triangles": 7652,
-    "bytes": 184584
+    "bytes": 184536
+  },
+  {
+    "name": "iron8",
+    "file": "iron8.glb",
+    "loft": 31.5,
+    "lie": 63,
+    "length": 0.9271,
+    "faceCenter": [
+      -0.009,
+      -0.9273,
+      0.0421
+    ],
+    "triangles": 7570,
+    "bytes": 182872
   },
   {
     "name": "iron9",
@@ -81,7 +151,21 @@
       0.0422
     ],
     "triangles": 7572,
-    "bytes": 182848
+    "bytes": 182776
+  },
+  {
+    "name": "wedgePW",
+    "file": "wedgePW.glb",
+    "loft": 41,
+    "lie": 64,
+    "length": 0.908,
+    "faceCenter": [
+      -0.0106,
+      -0.9092,
+      0.0423
+    ],
+    "triangles": 7622,
+    "bytes": 184516
   },
   {
     "name": "wedge56",
@@ -94,8 +178,8 @@
       -0.8909,
       0.0414
     ],
-    "triangles": 6894,
-    "bytes": 165000
+    "triangles": 7242,
+    "bytes": 177000
   },
   {
     "name": "putter",
@@ -127,7 +211,7 @@
     "lie": null,
     "length": 0.0427,
     "triangles": 33708,
-    "bytes": 608112
+    "bytes": 608064
   },
   {
     "name": "tee",
@@ -145,7 +229,16 @@
     "loft": null,
     "lie": null,
     "length": 2.1336,
-    "triangles": 1552,
-    "bytes": 37692
+    "triangles": 5456,
+    "bytes": 126784
+  },
+  {
+    "name": "cup",
+    "file": "cup.glb",
+    "loft": null,
+    "lie": null,
+    "length": 0.1046,
+    "triangles": 2736,
+    "bytes": 59672
   }
 ]

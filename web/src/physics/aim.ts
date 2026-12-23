@@ -38,7 +38,7 @@ export function powerFor(distance: number, from: Vec3, club: Club, heading: numb
   let lo = 0.2, hi = 1;
   for (let i = 0; i < 9; i++) {
     const mid = (lo + hi) / 2;
-    const p = landingSpot(from, swing(club, mid, heading), ground, wind, 0.02);
+    const p = landingSpot(from, swing(club, mid, heading), ground, wind, 0.03);
     if (Math.hypot(p[0] - from[0], p[2] - from[2]) < distance) lo = mid;
     else hi = mid;
   }

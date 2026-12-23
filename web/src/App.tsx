@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Game } from './game/game.ts';
 import { useGame } from './game/store.ts';
 import { listen } from './game/input.ts';
+import { Bag } from './panels/Bag.tsx';
 import { Dock } from './panels/Dock.tsx';
 import { HoleCard } from './panels/HoleCard.tsx';
 import { Loading } from './panels/Loading.tsx';
@@ -21,6 +22,7 @@ export function App() {
   const [game, setGame] = useState<Game | null>(null);
   const [works] = useState(hasWebGL2);
   const screen = useGame((s) => s.screen);
+  const bag = useGame((s) => s.bag !== null);
 
   // starts the 3d side once the canvas is on the page
   useEffect(() => {
@@ -44,13 +46,14 @@ export function App() {
     <>
       <canvas ref={canvas} className="view" tabIndex={-1} aria-label="3D view of the golf course" />
       {game && <Tags game={game} />}
-      {game && (screen === 'explore' || screen === 'play') && (
+      {game && bag && <Bag game={game} />}
+      {game && !bag && (screen === 'explore' || screen === 'play') && (
         <>
           <HoleCard game={game} />
           <Dock game={game} />
         </>
       )}
-      {game && screen === 'menu' && <Menu game={game} />}
+      {game && !bag && screen === 'menu' && <Menu game={game} />}
       {game && screen !== 'loading' && <Sheets game={game} />}
       {screen === 'loading' && <Loading game={game} />}
     </>

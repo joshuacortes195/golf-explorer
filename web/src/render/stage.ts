@@ -3,13 +3,17 @@ import type { Course, Hole } from '../course/format.ts';
 import type { Land } from '../course/land.ts';
 import type { LandingZone } from '../physics/aim.ts';
 import type { PathPoint, Shot } from '../physics/shot.ts';
+import { buildSea, buildTown } from './around.ts';
 import { Grass } from './grass.ts';
 import { bakeMaps, type CourseMaps } from './maps.ts';
-import { loadModel, type Model } from './models.ts';
+import { ClubRig } from './club.ts';
+import { buildCup } from './cup.ts';
+import { loadModel } from './models.ts';
 import { Ribbon, SCREEN } from './ribbon.ts';
 import { Rig } from './rig.ts';
 import { SUN, noiseTexture, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
+import { Studio } from './studio.ts';
 import { Terrain, groundY } from './terrain.ts';
 import { Trees } from './trees.ts';
 
@@ -43,6 +47,8 @@ export class Stage {
   private trees: Trees | null = null;
   private maps: CourseMaps | null = null;
   private land: Land | null = null;
+  // sea and houses, whatever the land around has
+  private readonly around = new THREE.Group();
   private readonly grass = new Grass();
   private readonly props = new THREE.Group();
   private readonly flags: { object: THREE.Object3D; at: THREE.Vector3 }[] = [];
@@ -51,13 +57,11 @@ export class Stage {
   private readonly ball = new THREE.Group();
   private readonly ballShadow: THREE.Mesh;
   private readonly peg = new THREE.Group();
-  private readonly club = new THREE.Group();
-  private clubModel: Model | null = null;
+  private readonly club = new ClubRig();
   private clubName = '';
-  private swingAt = -1;
-  // where the ball sat when the club was put behind it, the club stays there after the hit
-  private readonly clubSpot = new THREE.Vector3();
-  private onImpact: (() => void) | null = null;
+  // the club viewer, made the first time it opens. it borrows the same canvas
+  private studio: Studio | null = null;
+  private inStudio = false;
   private shot: { path: PathPoint[]; t: number; at: number; landT: number; done: () => void } | null = null;
   private readonly shadowTarget: THREE.WebGLRenderTarget;
   private readonly shadowCamera = new THREE.OrthographicCamera(-SHADOW_REACH, SHADOW_REACH, SHADOW_REACH, -SHADOW_REACH, 1, 400);
@@ -83,6 +87,8 @@ export class Stage {
     this.rig.still = still;
     this.phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // reading back shader errors makes the whole page wait for the gpu, only worth it while building
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     // film like tone curve, so bright sand and dark woods both keep their detail
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -121,21 +127,22 @@ export class Stage {
         fragmentShader: 'varying vec2 vP; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * (1.0 - smoothstep(0.2, 1.0, length(vP)))); }',
       }),
     );
-    this.scene.add(this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club, this.peg);
-    this.ball.visible = this.ballShadow.visible = this.club.visible = this.peg.visible = false;
+    this.scene.add(this.around, this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club.group, this.peg);
+    this.ball.visible = this.ballShadow.visible = this.peg.visible = false;
     void this.loadBall();
     window.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', this.settle);
     this.resize();
   }
 
+  private teeTop = 0.038;
   private async loadBall() {
     const [ball, tee] = await Promise.all([loadModel('ball'), loadModel('tee')]);
     this.ball.add(ball.object.clone());
-    // the tee's top sits at the ball's underside
+    // the tee stands on the ground and the ball sits on its top
     const peg = tee.object.clone();
-    peg.position.y = -(tee.info.top ?? 0.04) - 0.021;
     this.peg.add(peg);
+    this.teeTop = tee.info.top ?? 0.038;
   }
 
   // swaps in a course: grids to the gpu, maps baked, trees planted, flags up
@@ -149,7 +156,14 @@ export class Stage {
     this.maps = bakeMaps(this.renderer, land, course.trees, this.phone);
     this.terrain = new Terrain(land, this.maps.error);
     this.trees = new Trees(this.renderer, land, this.phone);
+    this.maps.shadeAround(this.trees.spots());
     this.scene.add(this.terrain.mesh, this.trees.group);
+    this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+    this.around.clear();
+    const sea = land.farMap ? course.info.far?.seaLevel : null;
+    if (typeof sea === 'number') this.around.add(buildSea(sea));
+    const town = buildTown(land, this.phone);
+    if (town) this.around.add(town);
     this.rig.ground = (x, z) => groundY(land, x, z);
     this.rig.canopy = (x, z, reach) => land.canopyTop(x, z, reach);
     await this.placeProps(course, land);
@@ -163,7 +177,7 @@ export class Stage {
     const flag = await loadModel('flag');
     this.props.clear();
     this.flags.length = 0;
-    const cup = new THREE.Mesh(new THREE.CircleGeometry(0.054, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0d08, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const cup = buildCup();
     const marker = new THREE.SphereGeometry(0.075, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7);
     const white = new THREE.MeshStandardMaterial({ color: 0xf5f1e6, roughness: 0.45 });
     for (const hole of course.info.holes) {
@@ -171,7 +185,8 @@ export class Stage {
       const at = new THREE.Vector3(x, land.height(x, z), z);
       const f = flag.object.clone();
       f.position.copy(at);
-      f.traverse((o) => o.layers.enable(1));
+      // only the cloth goes in the shadow picture. the pole is far too thin for it and gets an exact shadow instead
+      f.traverse((o) => { if (o.name === 'cloth') o.layers.enable(1); });
       this.flags.push({ object: f, at });
       const c = cup.clone();
       const [nx, ny, nz] = land.normal(x, z);
@@ -199,15 +214,16 @@ export class Stage {
   // puts the ball down. on a tee shot it sits up on a peg
   placeBall(pos: readonly [number, number, number], teed: boolean) {
     this.rig.ball.set(pos[0], pos[1], pos[2]);
-    this.ball.userData.up = teed ? 0.038 : 0;
+    this.ball.userData.up = teed ? this.teeTop : 0;
     this.ball.visible = this.ballShadow.visible = true;
     this.peg.visible = teed;
-    this.peg.position.set(pos[0], pos[1] + 0.021 + 0.038, pos[2]);
+    this.peg.position.set(pos[0], pos[1], pos[2]);
     this.trail.show(0);
   }
 
   hideBall() {
-    this.ball.visible = this.ballShadow.visible = this.peg.visible = this.club.visible = false;
+    this.clubName = '';
+    this.ball.visible = this.ballShadow.visible = this.peg.visible = this.club.group.visible = false;
     this.trail.show(0);
     this.showZone(null);
     this.showLine(null);
@@ -216,22 +232,12 @@ export class Stage {
   // which club stands by the ball
   async setClub(name: string | null) {
     this.clubName = name ?? '';
-    if (!name) { this.club.visible = false; return; }
+    if (!name) { this.club.group.visible = false; return; }
     const model = await loadModel(name);
-    // another club may have been picked while this one loaded
-    if (this.clubName !== name) return;
-    this.clubModel = model;
-    this.club.clear();
-    // the model hangs from its grip. inside this holder the middle of the face sits at zero
-    const face = new THREE.Vector3(...(model.info.faceCenter ?? [0, -model.info.length, 0]));
-    const holder = new THREE.Group();
-    const object = model.object.clone();
-    object.position.copy(face).negate();
-    object.traverse((o) => o.layers.enable(1));
-    holder.add(object);
-    this.club.add(holder);
-    this.club.visible = true;
-    this.shadowStale = true;
+    // its shaders get built off to the side first, showing it right away would freeze a frame or two
+    await this.renderer.compileAsync(model.object, this.rig.camera, this.scene);
+    // another club may have been picked in the meantime
+    if (this.clubName === name) this.club.setModel(model);
   }
 
   // the landing ellipse, painted on the ground
@@ -260,11 +266,10 @@ export class Stage {
     this.terrain.material.uniforms.errorTop.value = top;
   }
 
-  // swings the club, tells you at the moment it meets the ball
-  swing(): Promise<void> {
-    if (this.still || !this.club.visible) return Promise.resolve();
-    this.swingAt = 0;
-    return new Promise((done) => { this.onImpact = done; });
+  // swings the club, tells you at the moment it meets the ball. people who asked for less motion skip straight to the shot
+  swing(putting: boolean, power: number): Promise<void> {
+    if (this.still || !this.club.group.visible) { this.club.group.visible = false; return Promise.resolve(); }
+    return new Promise((done) => { this.club.swing(putting, power, done); });
   }
 
   // plays a worked out shot in real time
@@ -277,6 +282,34 @@ export class Stage {
     this.rig.startFollow();
     return new Promise((done) => { this.shot = { path: shot.path, t: 0, at: 0, landT, done }; });
   }
+
+  // sets up the studio ahead of time, called when nothing else is going on
+  async readyStudio(name: string) {
+    this.studio ??= new Studio(this.renderer);
+    this.studio.still = this.still;
+    await this.studio.show(name);
+  }
+
+  // builds one club's shaders for the course, so changing clubs doesn't freeze a frame
+  async readyClub(name: string) {
+    const { object } = await loadModel(name);
+    await this.renderer.compileAsync(object, this.rig.camera, this.scene);
+  }
+
+  // opens the club viewer on one club, or closes it with null. it's a light scene, so it gets drawn at full sharpness
+  openStudio(name: string | null) {
+    const on = !!name;
+    if (name) {
+      void this.readyStudio(name);
+    }
+    if (on === this.inStudio) return;
+    this.inStudio = on;
+    // only when it changes, making the canvas over again costs a frame or two
+    const ratio = on ? Math.min(2, window.devicePixelRatio) : Math.min(window.devicePixelRatio, LEVELS[this.level].pixel);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    this.settle();
+  }
+  get viewer() { return this.inStudio ? this.studio : null; }
 
   // jumps to the end of the shot
   skip() {
@@ -298,41 +331,21 @@ export class Stage {
     if (s.t >= p[p.length - 1].t) { this.shot = null; s.done(); }
   }
 
-  // moves the club through its swing: back, down through the ball, and up again
+  // keeps the club behind the ball while aiming. once it's hit the club stays where it was
   private stepClub(dt: number) {
-    if (!this.club.visible || !this.clubModel) return;
-    const putt = this.rig.putting;
-    let turn = 0;
-    if (this.swingAt >= 0) {
-      const before = this.swingAt;
-      this.swingAt += dt;
-      const back = putt ? 0.55 : 0.75, down = putt ? 0.3 : 0.26, top = putt ? -0.32 : -2.9, end = putt ? 0.35 : 2.6;
-      const t = this.swingAt;
-      const ease = (x: number) => x * x * (3 - 2 * x);
-      if (t < back) turn = top * ease(t / back);
-      else if (t < back + down) turn = top * (1 - ((t - back) / down) ** 1.8);
-      else turn = end * (1 - (1 - Math.min(1, (t - back - down) / 0.5)) ** 2);
-      if (before < back + down && t >= back + down) { this.onImpact?.(); this.onImpact = null; }
-      if (t > back + down + 0.9) { this.swingAt = -1; this.club.visible = false; }
-      this.shadowStale = true;
+    if (!this.club.group.visible) { this.club.castShadow(); return; }
+    if (!this.shot) {
+      const { ball, heading } = this.rig;
+      this.club.place(ball, heading);
     }
-    // stands behind the ball, face toward the target, shaft leaning to the golfer on the left
-    const lean = ((90 - (this.clubModel.info.lie ?? 62)) * Math.PI) / 180;
-    const { ball, heading } = this.rig;
-    if (!this.shot) this.clubSpot.copy(ball);
-    const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - heading);
-    const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lean);
-    // turns about the golfer's shoulders, a bit above the grip along the shaft
-    const pivot = new THREE.Vector3(0, this.clubModel.info.length + 0.5, 0).applyQuaternion(tilt);
-    const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(tilt);
-    const spin = new THREE.Quaternion().setFromAxisAngle(axis, turn);
-    const at = pivot.clone().sub(pivot.clone().applyQuaternion(spin)).add(new THREE.Vector3(-0.045, 0.032 + (this.ball.userData.up ?? 0) * 0.8, 0));
-    this.club.quaternion.copy(facing).multiply(spin).multiply(tilt);
-    this.club.position.copy(this.clubSpot).add(at.applyQuaternion(facing));
+    this.club.update(dt);
+    this.club.castShadow();
   }
 
   // the ball never gets smaller than a few pixels, so you can find it from across the course
   private dressBall() {
+    const rod = shared.thinA.value[3];
+    rod.w = 0;
     if (!this.ball.visible) return;
     const { camera, ball } = this.rig;
     const d = camera.position.distanceTo(ball);
@@ -345,8 +358,13 @@ export class Stage {
     if (this.shot) this.ball.rotation.x -= 0.25;
     const floor = this.land ? groundY(this.land, ball.x, ball.z) : 0;
     const high = ball.y - floor;
+    // near the ground it throws a real shadow, up in the air a spot right below shows where it is
+    if (high < 3) {
+      rod.set(this.ball.position.x, this.ball.position.y, this.ball.position.z, radius * grow);
+      shared.thinB.value[3].copy(rod);
+    }
     this.ballShadow.position.set(ball.x, floor + 0.008, ball.z);
-    this.ballShadow.scale.setScalar(radius * grow * (1.5 + Math.min(2, high * 0.05)));
+    this.ballShadow.scale.setScalar(radius * grow * (1.15 + Math.min(2, high * 0.05)));
     if (this.land) {
       const s = Math.min(this.land.halfX, this.land.halfZ);
       if (Math.abs(ball.x) < s && Math.abs(ball.z) < s) {
@@ -357,9 +375,17 @@ export class Stage {
 
   // far flags get drawn bigger than life, up to three times, or you'd never find the pin from the tee
   private dressFlags() {
+    let near = Infinity;
     for (const f of this.flags) {
       const d = this.rig.camera.position.distanceTo(f.at);
-      f.object.scale.setScalar(Math.min(3, Math.max(1, d / 110)));
+      const grow = Math.min(3, Math.max(1, d / 110));
+      f.object.scale.setScalar(grow);
+      // the closest flag's pole goes to the ground's shader
+      if (d < near) {
+        near = d;
+        shared.thinA.value[0].set(f.at.x, f.at.y, f.at.z, 0.0092 * grow);
+        shared.thinB.value[0].set(f.at.x, f.at.y + 2.03 * grow, f.at.z, 0.0092 * grow);
+      }
     }
   }
 
@@ -402,6 +428,11 @@ export class Stage {
 
   // one whole frame
   private draw(dt: number) {
+    if (this.inStudio && this.studio) {
+      this.studio.update(dt, SCREEN.x / SCREEN.y);
+      this.renderer.render(this.studio.scene, this.studio.camera);
+      return;
+    }
     shared.time.value += this.still ? 0 : dt;
     this.stepShot(dt);
     this.rig.update(dt);
@@ -423,7 +454,8 @@ export class Stage {
   setTags(pin: HTMLElement | null, land: HTMLElement | null) { this.tags = { pin, land }; }
 
   // how much of the screen the bottom panel hides, 0 to 1
-  setCovered(share: number) { this.rig.bottom = Math.min(0.45, share); }
+  // the panel shrinks when you hit, but the camera holds still until the swing is over
+  setCovered(share: number) { if (!this.club.swinging) this.rig.bottom = Math.min(0.45, share); }
 
   // moves the floating labels to where their things are on the screen
   private moveTags() {
@@ -437,10 +469,28 @@ export class Stage {
     }
   }
 
+  // builds every shader and sends every texture to the gpu while the loading screen is up, so nothing hitches the first time it
+  // shows. it looks from the tee, where the grass, the club, the ball and the sharp shadows all draw
+  async warmUp(club: string) {
+    const [model] = await Promise.all([loadModel(club), loadModel('ball'), loadModel('putter')]);
+    this.club.setModel(model);
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    await this.renderer.compileAsync(this.scene, this.rig.camera);
+    this.shadowStale = true;
+    this.draw(0);
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.visible = true;
+    });
+    this.renderer.render(this.scene, this.rig.camera);
+    for (const o of hidden) o.visible = false;
+  }
+
   // tries the levels from the best down while the loading screen is up, and keeps the first one this gpu draws fast enough
   measure() {
     const gl = this.renderer.getContext();
     const px = new Uint8Array(4);
+    this.best = 0;
     for (this.level = this.phone ? 1 : 0; this.level < LEVELS.length - 1; this.level++) {
       this.applyLevel();
       const times: number[] = [];
@@ -454,6 +504,8 @@ export class Stage {
       // the first ones also build shaders, so the quickest few count
       const ms = times.toSorted((a, b) => a - b)[1];
       if (ms < 15) break;
+      // far too slow for this gpu, so it never gets tried again later. close calls still get another go
+      if (ms > 30) this.best = this.level + 1;
     }
     this.applyLevel();
   }
@@ -471,13 +523,13 @@ export class Stage {
   // gives the picture a moment before judging its speed, after a change or coming back to the tab
   private readonly settle = () => { this.quietUntil = performance.now() + 1500; this.slow = this.quick = 0; };
 
-  // steps down a level after three slow half seconds in a row. after six seconds of steady full speed it tries one level up,
+  // steps down a level after three slow half seconds in a row, or one really slow one after a step up. after six seconds of steady full speed it tries one level up,
   // and if that turns out too slow it goes back and never tries that one again
   private watchSpeed() {
-    if (performance.now() < this.quietUntil || document.hidden) return;
+    if (performance.now() < this.quietUntil || document.hidden || this.inStudio) return;
     this.slow = this.fps < (this.climbed ? 52 : 42) ? this.slow + 1 : 0;
     this.quick = this.fps > 57 ? this.quick + 1 : 0;
-    if (this.slow >= 3 && this.level < LEVELS.length - 1) {
+    if ((this.slow >= 3 || (this.climbed && this.fps < 32)) && this.level < LEVELS.length - 1) {
       if (this.climbed) this.best = this.level + 1;
       this.climbed = false;
       this.level++;

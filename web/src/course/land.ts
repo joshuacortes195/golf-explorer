@@ -13,6 +13,8 @@ export class Land implements Ground {
   readonly cell: number;
   readonly halfX: number;
   readonly halfZ: number;
+  // the land around as metres, sea floor pushed under the water. null when the course file has none
+  readonly farMap: Float32Array | null = null;
   // raw heights as metres
   private readonly raw: Float32Array;
   // trees sorted into 16 m squares so a ball only checks the ones next to it
@@ -30,6 +32,18 @@ export class Land implements Ground {
     for (let i = 0; i < raw.length; i++) raw[i] = min + course.heights[i] * scale;
     this.raw = raw;
     this.heights = smooth(raw, cols, rows);
+    const { far } = course.info;
+    if (far && course.far) {
+      const { heights: fh, land } = course.far;
+      const g = far.height, l = far.land, sea = far.seaLevel;
+      this.farMap = Float32Array.from(fh, (v, i) => {
+        const y = g.min + v * g.scale;
+        // the sea is drawn as its own flat sheet, so the ground there ducks under it
+        if (sea === null || y > sea + 1.5) return y;
+        const a = Math.round((((i % g.cols) + 0.5) / g.cols) * l.cols - 0.5), b = Math.round(((Math.floor(i / g.cols) + 0.5) / g.rows) * l.rows - 0.5);
+        return land[b * l.cols + a] === 3 ? sea - 5 : Math.max(y, sea + 0.4);
+      });
+    }
     const t = course.trees;
     for (let i = 0; i < t.length; i += 5) {
       const key = treeKey(t[i], t[i + 1]);
@@ -39,37 +53,28 @@ export class Land implements Ground {
     }
   }
 
-  // reads the grid as a smooth curved sheet (a quadratic b spline), so slopes never jump at the edge of a cell.
-  // hands back the height and how it changes along x and z
-  private sheet(x: number, z: number): [number, number, number] {
-    const gx = clamp((x + this.halfX) / this.cell, 0, this.cols - 1);
-    const gz = clamp((z + this.halfZ) / this.cell, 0, this.rows - 1);
+  // reads the grid as a smooth curved sheet (a quadratic b spline), so slopes never jump at the edge of a cell. what 0 gives the
+  // height, 1 and 2 how it changes along x and z. a shot asks thousands of times, so this makes no arrays
+  private sheet(x: number, z: number, what: 0 | 1 | 2): number {
+    const { cols, rows, raw, cell } = this;
+    const gx = clamp((x + this.halfX) / cell, 0, cols - 1), gz = clamp((z + this.halfZ) / cell, 0, rows - 1);
     const ix = Math.round(gx), iz = Math.round(gz);
     const fx = gx - ix, fz = gz - iz;
-    const wx = [0.5 * (0.5 - fx) ** 2, 0.75 - fx * fx, 0.5 * (0.5 + fx) ** 2];
-    const wz = [0.5 * (0.5 - fz) ** 2, 0.75 - fz * fz, 0.5 * (0.5 + fz) ** 2];
-    const dx = [fx - 0.5, -2 * fx, fx + 0.5];
-    const dz = [fz - 0.5, -2 * fz, fz + 0.5];
-    let h = 0, sx = 0, sz = 0;
-    for (let j = 0; j < 3; j++) {
-      const row = clamp(iz + j - 1, 0, this.rows - 1) * this.cols;
-      for (let i = 0; i < 3; i++) {
-        const v = this.raw[row + clamp(ix + i - 1, 0, this.cols - 1)];
-        h += v * wx[i] * wz[j];
-        sx += v * dx[i] * wz[j];
-        sz += v * wx[i] * dz[j];
-      }
+    let sum = 0;
+    for (let j = -1; j <= 1; j++) {
+      const row = clamp(iz + j, 0, rows - 1) * cols;
+      const wz = what === 2 ? slopeWeight(j, fz) : weight(j, fz);
+      for (let i = -1; i <= 1; i++) sum += raw[row + clamp(ix + i, 0, cols - 1)] * wz * (what === 1 ? slopeWeight(i, fx) : weight(i, fx));
     }
-    return [h, sx / this.cell, sz / this.cell];
+    return what === 0 ? sum : sum / cell;
   }
 
   height(x: number, z: number): number {
-    return this.sheet(x, z)[0];
+    return this.sheet(x, z, 0);
   }
 
   normal(x: number, z: number): Vec3 {
-    const [, sx, sz] = this.sheet(x, z);
-    return unit([-sx, 1, -sz]);
+    return unit([-this.sheet(x, z, 1), 1, -this.sheet(x, z, 2)]);
   }
 
   surface(x: number, z: number): SurfaceId {
@@ -78,6 +83,23 @@ export class Land implements Ground {
     if (i < 0 || j < 0 || i >= s.cols || j >= s.rows) return Surface.Outside;
     const v = this.course.surface[j * s.cols + i];
     return v <= 8 ? (v as SurfaceId) : Surface.Rough;
+  }
+
+  // height of the land around at a point, plain blend of the four nearest corners, same as gridAt in shared.ts
+  farHeight(x: number, z: number): number {
+    const g = this.course.info.far!.height, map = this.farMap!;
+    const gx = clamp(x / g.cell + (g.cols - 1) / 2, 0, g.cols - 1), gz = clamp(z / g.cell + (g.rows - 1) / 2, 0, g.rows - 1);
+    const i = Math.min(g.cols - 2, Math.floor(gx)), j = Math.min(g.rows - 2, Math.floor(gz));
+    const fx = gx - i, fz = gz - j, at = j * g.cols + i;
+    return (map[at] * (1 - fx) + map[at + 1] * fx) * (1 - fz) + (map[at + g.cols] * (1 - fx) + map[at + g.cols + 1] * fx) * fz;
+  }
+
+  // what's on the land around: 0 open, 1 trees, 2 built up, 3 water. null past its edge or when there's no map
+  farLand(x: number, z: number): number | null {
+    const l = this.course.info.far?.land, data = this.course.far?.land;
+    if (!l || !data) return null;
+    const i = Math.floor(x / l.cell + l.cols / 2), j = Math.floor(z / l.cell + l.rows / 2);
+    return i < 0 || j < 0 || i >= l.cols || j >= l.rows ? null : data[j * l.cols + i];
   }
 
   // leaves slow a ball inside a tree crown. a crown is an egg shape over the top two thirds of the tree
@@ -138,6 +160,9 @@ export class Land implements Ground {
 }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+// how much each of three neighbours counts, and how fast that changes. f is -0.5 to 0.5 from the middle one
+const weight = (k: number, f: number) => (k === 0 ? 0.75 - f * f : 0.5 * (0.5 + k * f) ** 2);
+const slopeWeight = (k: number, f: number) => (k === 0 ? -2 * f : f + 0.5 * k);
 const cellKey = (a: number, b: number) => (a + 4096) * 8192 + b + 4096;
 const treeKey = (x: number, z: number) => cellKey(Math.floor(x / 16), Math.floor(z / 16));
 

@@ -86,7 +86,9 @@ function PlayDock({ game }: { game: Game }) {
       <div className="row between">
         <div className="club" role="group" aria-label="Club">
           <button type="button" className="button icon plain" aria-label="Longer club" disabled={index === 0} onClick={() => game.pickClub(index - 1)}><Icon name="left" /></button>
-          <span className="club-name" aria-live="polite"><strong>{club.name}</strong><span>{putt ? 'rolls' : 'carries'} {reach}</span></span>
+          <button type="button" className="club-name" aria-label={`${club.name}, ${putt ? 'rolls' : 'carries'} ${reach}. Look at it`} onClick={() => game.openBag()}>
+            <strong>{club.name}</strong><span>{putt ? 'rolls' : 'carries'} {reach}</span>
+          </button>
           <button type="button" className="button icon plain" aria-label="Shorter club" disabled={index === BAG.length - 1} onClick={() => game.pickClub(index + 1)}><Icon name="right" /></button>
         </div>
         {!putt && <Wind speed={wind} way={seen} yards={yards} />}

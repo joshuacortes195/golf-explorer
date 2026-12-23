@@ -25,7 +25,20 @@ export const shared = {
   keepClear: { value: new THREE.Vector4() },
   // course maps
   heightMap: { value: blank as THREE.Texture },
-  heightInfo: { value: new THREE.Vector4(1, 1, 1, 0) },
+  heightInfo: { value: new THREE.Vector4(2, 2, 1, 0) },
+  farMap: { value: blank as THREE.Texture },
+  farInfo: { value: new THREE.Vector4(2, 2, 1, 0) },
+  // slopes of the land around, and tree shadows there. aroundHalf is how far that shadow map reaches from the middle
+  farSlope: { value: blank as THREE.Texture },
+  farShade: { value: blank as THREE.Texture },
+  aroundHalf: { value: new THREE.Vector2(1, 1) },
+  // what's on the land around: r trees, g built up, b water
+  farLand: { value: blank as THREE.Texture },
+  // the made up part of the world fades into mist between these two distances past the course box
+  mist: { value: new THREE.Vector2(40, 900) },
+  // shadows of thin things, worked out exactly instead of drawn: two ends each, with the thickness in w. zero is unused
+  thinA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  thinB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
   halfSize: { value: new THREE.Vector2(1, 1) },
   slopeMap: { value: blank as THREE.Texture },
   coverA: { value: blank as THREE.Texture },
@@ -40,11 +53,14 @@ export const shared = {
 };
 export type Shared = typeof shared;
 
-// ground height at a point, the same steps as groundY in terrain.ts. inside the box it reads the grid, past the edge the ground
-// eases from the edge height down into made up low hills
+// ground height at a point, the same steps as groundY in terrain.ts. inside the box it reads the fine grid. past the edge it reads
+// the coarse map of the land around, starting from the exact edge height so there's no step, and settles into the map's own
+// height over 160 m. without a map it eases into made up low hills
 export const HEIGHT_GLSL = /* glsl */ `
 uniform highp sampler2D heightMap;
+uniform highp sampler2D farMap;
 uniform vec4 heightInfo; // cols, rows, cell, height of the made up land around it
+uniform vec4 farInfo; // cols, rows, cell, 1 when there is a map
 #ifndef HALF_SIZE
 #define HALF_SIZE
 uniform vec2 halfSize;
@@ -52,17 +68,24 @@ uniform vec2 halfSize;
 float hillsAt(vec2 p) {
   return heightInfo.w + 7.0 * sin(p.x / 171.0 + 1.3) * cos(p.y / 213.0) + 4.0 * sin(p.x / 83.0 - p.y / 97.0);
 }
-float groundAt(vec2 p) {
-  vec2 inside = clamp(p, -halfSize, halfSize);
-  vec2 g = (inside + halfSize) / heightInfo.z;
-  vec2 c = min(floor(g), heightInfo.xy - 2.0);
+// four neighbours of a height grid blended together. corner is where the grid starts
+float gridAt(highp sampler2D map, vec3 info, vec2 p) {
+  vec2 g = clamp(p / info.z + (info.xy - 1.0) * 0.5, vec2(0.0), info.xy - 1.0);
+  vec2 c = min(floor(g), info.xy - 2.0);
   vec2 f = g - c;
   ivec2 i = ivec2(c);
-  float h = mix(
-    mix(texelFetch(heightMap, i, 0).r, texelFetch(heightMap, i + ivec2(1, 0), 0).r, f.x),
-    mix(texelFetch(heightMap, i + ivec2(0, 1), 0).r, texelFetch(heightMap, i + ivec2(1, 1), 0).r, f.x), f.y);
+  return mix(
+    mix(texelFetch(map, i, 0).r, texelFetch(map, i + ivec2(1, 0), 0).r, f.x),
+    mix(texelFetch(map, i + ivec2(0, 1), 0).r, texelFetch(map, i + ivec2(1, 1), 0).r, f.x), f.y);
+}
+float groundAt(vec2 p) {
+  vec2 inside = clamp(p, -halfSize, halfSize);
+  float h = gridAt(heightMap, heightInfo.xyz, inside);
   float out_ = length(p - inside);
-  return out_ > 0.0 ? mix(h, hillsAt(p), smoothstep(0.0, 900.0, out_)) : h;
+  if (out_ <= 0.0) return h;
+  if (farInfo.w < 0.5) return mix(h, hillsAt(p), smoothstep(0.0, 900.0, out_));
+  float there = gridAt(farMap, farInfo.xyz, p);
+  return there + (h - gridAt(farMap, farInfo.xyz, inside)) * (1.0 - smoothstep(0.0, 160.0, out_));
 }
 `;
 
@@ -75,6 +98,7 @@ uniform vec3 bounceColor;
 uniform vec3 hazeFar;
 uniform vec3 hazeSun;
 uniform float hazeAmount;
+uniform vec2 mist;
 #ifndef HALF_SIZE
 #define HALF_SIZE
 uniform vec2 halfSize;
@@ -85,10 +109,10 @@ vec3 ambientAt(vec3 n) { return mix(bounceColor, skyColor, 0.5 + 0.5 * n.y); }
 vec3 addHaze(vec3 color, vec3 at) {
   vec3 to = at - cameraPosition;
   float d = length(to);
-  // past the edge of the data nothing is real, so it sinks into mist. 700 m out it's gone
-  float mist = smoothstep(40.0, 900.0, length(max(abs(at.xz) - halfSize, 0.0)));
+  // past the edge of the data nothing is real, so it sinks into mist
+  float lost = smoothstep(mist.x, mist.y, length(max(abs(at.xz) - halfSize, 0.0)));
   float s = pow(max(dot(to / d, sunDir), 0.0), 5.0);
-  return mix(color, mix(hazeFar, hazeSun, s), 1.0 - (1.0 - mist) * exp(-pow(d * hazeAmount, 1.25)));
+  return mix(color, mix(hazeFar, hazeSun, s), 1.0 - (1.0 - lost) * exp(-pow(d * hazeAmount, 1.25)));
 }
 `;
 

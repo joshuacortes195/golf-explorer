@@ -77,7 +77,9 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
   const key = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const s = getState();
-    if (e.key === 'Escape') { setState({ panel: null }); return; }
+    if (e.key === 'Escape') { if (s.bag) game.closeBag(); else setState({ panel: null }); return; }
+    // the club viewer has its own keys
+    if (s.bag) return;
     // a focused slider, button or open panel keeps its own keys
     const on = e.target instanceof Element ? e.target.closest('button, [role="slider"], input, [role="dialog"]') : null;
     const arrows = e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Enter';
@@ -89,6 +91,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     else if (k === 'f') game.explore('fly');
     else if (k === 'o') game.explore('orbit');
     else if (k === 'p') game.play();
+    else if (k === 'c') game.openBag();
     else if (s.screen === 'play') {
       const putt = rig.putting;
       if (e.key === 'ArrowLeft') game.turn(e.shiftKey ? -0.002 : putt ? -0.005 : -0.015);

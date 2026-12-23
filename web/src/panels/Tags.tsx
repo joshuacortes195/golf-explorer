@@ -21,11 +21,12 @@ export function Tags({ game }: { game: Game }) {
     return () => game.stage.setTags(null, null);
   }, [game]);
 
-  const on = screen === 'play' || screen === 'explore';
+  const bag = useGame((s) => s.bag !== null);
+  const on = !bag && (screen === 'play' || screen === 'explore');
   return (
     <div className="tags" aria-hidden="true">
       <div ref={pin} className="tag-at"><span className={`tag pin ${on && !onPutt ? '' : 'off'}`}>{flying ? 'Pin' : far(toPin, yards)}</span></div>
-      <div ref={land} className="tag-at"><span className={`tag carry ${screen === 'play' && !busy ? '' : 'off'}`}>{carry < 20 ? short(carry, yards) : far(carry, yards)} carry</span></div>
+      <div ref={land} className="tag-at"><span className={`tag carry ${on && screen === 'play' && !busy ? '' : 'off'}`}>{carry < 20 ? short(carry, yards) : far(carry, yards)} carry</span></div>
     </div>
   );
 }

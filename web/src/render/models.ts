@@ -11,7 +11,7 @@ let list: Promise<Map<string, ModelInfo>> | null = null;
 const cache = new Map<string, Promise<Model>>();
 
 // the list of what's there, empty when the file is missing or broken
-function infos(): Promise<Map<string, ModelInfo>> {
+export function infos(): Promise<Map<string, ModelInfo>> {
   list ??= fetch(`${ROOT}models.json`)
     .then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : []))
     .then((l: ModelInfo[]) => new Map(l.map((m) => [m.name, m])))
@@ -21,15 +21,19 @@ function infos(): Promise<Map<string, ModelInfo>> {
 
 // clubs that aren't modeled borrow the closest one that is
 const NEAREST: Record<string, string[]> = {
-  wood3: ['driver'], hybrid4: ['wood3', 'driver'], iron5: ['iron7'], iron9: ['iron7'], iron7: ['iron5', 'iron9'], wedge56: ['iron9', 'iron7'],
+  wood3: ['driver'], wood5: ['wood3', 'driver'], hybrid4: ['wood3', 'driver'],
+  iron3: ['iron5', 'iron7'], iron4: ['iron5', 'iron7'], iron5: ['iron7'], iron6: ['iron7', 'iron5'], iron7: ['iron5', 'iron9'],
+  iron8: ['iron9', 'iron7'], iron9: ['iron7'], wedgePW: ['wedge56', 'iron9'], wedge56: ['wedgePW', 'iron9', 'iron7'], ball_high: ['ball'],
 };
+// the model a name really gets, itself when it's there
+export const nearest = (name: string, has: (n: string) => boolean) => [name, ...(NEAREST[name] ?? [])].find(has);
 
 // loads one model by name, once
 export function loadModel(name: string): Promise<Model> {
   let found = cache.get(name);
   if (!found) {
     found = infos().then(async (all) => {
-      const info = [name, ...(NEAREST[name] ?? [])].map((n) => all.get(n)).find(Boolean);
+      const info = all.get(nearest(name, (n) => all.has(n)) ?? '');
       if (!info) return standIn(name);
       try {
         const { scene } = await loader.loadAsync(ROOT + info.file);

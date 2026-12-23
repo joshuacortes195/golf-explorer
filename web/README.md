@@ -19,35 +19,37 @@ npm run build
 - `src/course/` loads the course files and turns them into ground you can ask for a height, slope or surface
 - `src/render/` the picture: ground, trees, grass, sky, water, cameras, quality levels
 - `src/game/` the rules, the score, the controls
-- `src/panels/` the interface
+- `src/panels/` the interface, with the bag, where you can look at each club up close (press C)
 - `public/courses/`, `public/models/` the data and the modeled clubs
 
 ## The physics
 
 **Flight.** Gravity, drag and lift, stepped with fourth order Runge-Kutta every 4 ms. Going from 4 ms to 0.5 ms moves a drive by less than a centimetre.
 
-Drag and lift depend on the spin factor (spin times radius over speed). Lift, and drag from a spin factor of 0.2 up, are my readings of the Bearman and Harvey wind tunnel curves. Those balls are from 1976, and newer ones have less drag at low spin: Lyu and others measured close to 0.2 without spin, so the low end of my drag curve starts at 0.21 instead of their 0.23. Spin dies off with the constant from Smits and Smith. Nothing was adjusted to make a carry distance come out right.
+Drag and lift depend on the spin factor (spin times radius over speed). Up to 0.217 they come from the USGA's own test range: 43 shots printed with their numbers in US patent 6,186,002, averaged in groups. Past that they're my readings of Bearman and Harvey's wind tunnel curves, printed in Mehta's 1985 review. With that much spin the drag also changes with speed, so it's a small table over both. Spin dies off with the constant from Smits and Smith. Nothing was adjusted to make a carry distance come out right.
 
 **Launch numbers** are the PGA Tour averages TrackMan hands out. This is my carry for the same ball speed, launch angle and spin, on flat ground at sea level with no wind:
 
 | club | published carry | mine | difference | published height | mine | published land angle | mine | total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Driver | 275 | 271.3 | -3.7 yd (-1.4%) | 32 | 32.1 | 38° | 37.2° | 287 |
-| 3 wood | 243 | 247.0 | +4.0 yd (1.6%) | 30 | 28.6 | 43° | 37.6° | 261 |
-| 5 wood | 230 | 232.1 | +2.1 yd (0.9%) | 31 | 29.5 | 47° | 40.0° | 244 |
-| Hybrid | 225 | 221.4 | -3.6 yd (-1.6%) | 29 | 28.7 | 47° | 40.0° | 233 |
-| 3 iron | 212 | 212.9 | +0.9 yd (0.4%) | 27 | 27.8 | 46° | 40.0° | 224 |
-| 4 iron | 203 | 203.1 | +0.1 yd (0.0%) | 28 | 27.2 | 48° | 40.2° | 214 |
-| 5 iron | 194 | 192.3 | -1.7 yd (-0.9%) | 31 | 28.1 | 49° | 41.8° | 201 |
-| 6 iron | 183 | 180.9 | -2.1 yd (-1.2%) | 30 | 30.5 | 50° | 44.4° | 187 |
-| 7 iron | 172 | 167.1 | -4.9 yd (-2.9%) | 32 | 30.9 | 50° | 45.7° | 171 |
-| 8 iron | 160 | 157.3 | -2.7 yd (-1.7%) | 31 | 31.1 | 50° | 46.6° | 160 |
-| 9 iron | 148 | 146.6 | -1.4 yd (-0.9%) | 30 | 30.9 | 51° | 47.4° | 148 |
-| Pitching wedge | 136 | 134.0 | -2.0 yd (-1.5%) | 29 | 31.6 | 52° | 49.0° | 135 |
+| Driver | 275 | 268.0 | -7.0 yd (-2.6%) | 32 | 30.3 | 38° | 35.8° | 285 |
+| 3 wood | 243 | 248.0 | +5.0 yd (2.1%) | 30 | 29.4 | 43° | 39.0° | 262 |
+| 5 wood | 230 | 230.1 | +0.1 yd (0.0%) | 31 | 31.0 | 47° | 42.6° | 241 |
+| Hybrid | 225 | 218.8 | -6.2 yd (-2.8%) | 29 | 30.1 | 47° | 42.6° | 229 |
+| 3 iron | 212 | 209.4 | -2.6 yd (-1.2%) | 27 | 29.0 | 46° | 42.5° | 219 |
+| 4 iron | 203 | 198.8 | -4.2 yd (-2.1%) | 28 | 28.0 | 48° | 42.5° | 208 |
+| 5 iron | 194 | 186.8 | -7.2 yd (-3.7%) | 31 | 28.2 | 49° | 43.7° | 194 |
+| 6 iron | 183 | 176.3 | -6.7 yd (-3.7%) | 30 | 29.8 | 50° | 45.6° | 182 |
+| 7 iron | 172 | 164.5 | -7.5 yd (-4.4%) | 32 | 30.8 | 50° | 47.3° | 168 |
+| 8 iron | 160 | 156.6 | -3.4 yd (-2.1%) | 31 | 32.3 | 50° | 48.9° | 158 |
+| 9 iron | 148 | 146.2 | -1.8 yd (-1.2%) | 30 | 32.8 | 51° | 50.0° | 147 |
+| Pitching wedge | 136 | 132.8 | -3.2 yd (-2.3%) | 29 | 33.7 | 52° | 51.6° | 133 |
 
-Root mean square difference: 2.8 yd
+Root mean square difference: 5.1 yards
 
-The test allows 3 percent. Most clubs are within 2, the 7 iron is the worst. My balls come down 1 to 9 degrees flatter than the published ones, so real irons stop a little faster than mine.
+The test allows 5 percent. The 7 iron is the worst at 4.4, and most clubs land a little short. My balls also come down up to 6.5 degrees flatter than the published ones, so real irons stop a little faster than mine. I tried other ways to read the drag curves, and one of them got closer (3.5 yards), but this one follows the printed figures best, so I kept it.
+
+The modeled clubs have modern lofts and the launch numbers are tour averages, so the carry doesn't come from the loft the bag shows.
 
 The 56 degree wedge has no published row, so its launch numbers are my guess. The game's spread (the ellipse you see when aiming) and the speed you lose in rough and sand are game settings too.
 
@@ -60,20 +62,26 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 - the ground is one 32 by 32 square drawn a few hundred times, bigger the further out it is, and it slides between sizes so there are no pops or cracks
 - far trees are photos of the near ones, taken at startup from 8 sides and 3 heights with the sun already on them
 - the sun never moves, so every tree's shadow is painted once into a map of the course. Near the camera real shadows take over
+- the surface grid is a grid of squares, so path and green edges came out as stairs. While loading, each edge gets blurred along its own direction, which straightens it and keeps it sharp
+- a flagpole and a club shaft are thinner than one dot of the shadow picture, so the ground works their shadows out exactly instead
+- the land around the course uses the coarser `far` grids when the course file has them, and slides into the fine ground near the edge. The sea is a flat disc at sea level that goes out to the horizon
 - water mirrors the sky and walks along the reflected line to find trees
+- the club swings from two joints, the shoulders and the wrists, and the ball leaves at the moment the face gets there. If you asked your system for less motion the swing is skipped
+- shaders get built while the loading screen is up, or while you read the start screen, so the first swing doesn't stutter
 - five quality levels. It times itself while loading, then keeps watching and steps up or down
 
 ## What isn't real
 
-What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree is a guess from its shape. Everything past the edge of the data is made up and fades into mist. The page says all this too, under the info button, with the scan's year and error read from the file.
+What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree is a guess from its shape. Past the edge of the course, the shape of the land, the woods, the built up areas and the sea come from the `far` block when the file has one. The single trees and houses out there are made up. Without that block all of it is made up and fades into mist. The swing is made up too, it only shows the hit, and the physics never looks at it. The page says all this too, under the info button, with the scan's year and error read from the file.
 
 ## Sources
 
-- P. W. Bearman and J. K. Harvey, Golf ball aerodynamics, Aeronautical Quarterly 27, 1976. I read the curves through the digitised tables in the [OpenShotGolf](https://github.com/jhauck2/OpenShotGolf) project, not from the paper itself
-- B. Lyu, J. Kensrud, L. Smith and T. Tosaya, [Aerodynamics of golf balls in still air](https://doi.org/10.3390/proceedings2060238), Proceedings 2(6), 2018
-- A. J. Smits and D. R. Smith, A new aerodynamic model of a golf ball in flight, Science and Golf II, 1994. The spin constant is quoted in [US patent 6,186,002](https://patents.google.com/patent/US6186002B1/en)
+- [US patent 6,186,002](https://patents.google.com/patent/US6186002B1/en), Method for determining coefficients of lift and drag of a golf ball, 2001. The sample input for its REG.BAS program lists the 43 shots
+- R. D. Mehta, [Aerodynamics of sports balls](https://people.stfx.ca/smackenz/courses/HK474/Labs/Jump%20Float%20Lab/Mehta%201985%20Aerodynamics%20of%20sports%20balls.pdf), Annual Review of Fluid Mechanics 17, 1985. Figures 23 and 24 are Bearman and Harvey's lift and drag curves, from Golf ball aerodynamics, Aeronautical Quarterly 27, 1976
+- A. J. Smits and D. R. Smith, A new aerodynamic model of a golf ball in flight, Science and Golf II, 1994. The spin constant is quoted in the same patent
 - TrackMan, [PGA Tour averages](https://support.trackmangolf.com/hc/en-us/article_attachments/7349802113051)
 - A. R. Penner, [The run of a golf ball](http://waddengolfacademy.com/putting/Penner_The%20Run%20of%20a%20Golf%20Ball.pdf), Canadian Journal of Physics 80, 2002
 - A. R. Penner, The physics of putting, Canadian Journal of Physics 80, 2002, for the stimpmeter speed, also through others that quote it
 - B. W. Holmes, Putting: how a golf ball and hole interact, American Journal of Physics 59, 1991, for the 1.6 m/s. I took the number from later papers that quote it
 - Ground: U.S. Geological Survey 3D Elevation Program. Holes and surfaces: © OpenStreetMap contributors, ODbL
+- Land around the course: USGS 3DEP heights and NLCD 2021 land cover, public domain. Sea level: NOAA tide gauges

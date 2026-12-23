@@ -33,6 +33,7 @@ export function Menu({ game }: { game: Game }) {
         <div className="row">
           <button type="button" className="button solid" onClick={() => game.explore('fly')}>Fly the course</button>
           <button type="button" className="button" onClick={() => game.play()}>Play</button>
+          <button type="button" className="button" onClick={() => game.openBag()}>The bag</button>
           <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>
         </div>
       </div>

@@ -30,16 +30,13 @@ export const PUBLISHED: readonly (Omit<Club, 'model'> & { carry: number; height:
   { id: 'pw', name: 'Pitching wedge', short: 'PW', speed: 102, launch: 24.2, spin: 9304, carry: 136, height: 29, land: 52 },
 ];
 
-// which model stands in for each club, there are fewer models than clubs
-const MODELS: Record<string, string> = {
-  driver: 'driver', wood3: 'wood3', wood5: 'wood3', hybrid: 'hybrid4', iron3: 'iron5', iron4: 'iron5', iron5: 'iron5',
-  iron6: 'iron7', iron7: 'iron7', iron8: 'iron9', iron9: 'iron9', pw: 'wedge56',
-};
+// the two clubs whose 3d model goes by another name
+const MODELS: Record<string, string> = { hybrid: 'hybrid4', pw: 'wedgePW' };
 
 // the bag you play with. the 56 wedge and the putter have no published row, so their carry stays empty. the wedge's launch
 // numbers are my own guess, a step past the pitching wedge
 export const BAG: readonly Club[] = [
-  ...PUBLISHED.map(({ height: _h, land: _l, ...c }) => ({ ...c, model: MODELS[c.id] })),
+  ...PUBLISHED.map(({ height: _h, land: _l, ...c }) => ({ ...c, model: MODELS[c.id] ?? c.id })),
   { id: 'wedge56', name: 'Wedge 56°', short: '56', model: 'wedge56', speed: 85, launch: 29, spin: 9800, carry: null },
   { id: 'putter', name: 'Putter', short: 'P', model: 'putter', speed: 0, launch: 0, spin: 0, carry: null },
 ];

@@ -157,6 +157,27 @@ export function practiceCourse(): Course {
     });
     return { number: h + 1, par, line, tee: line[0], pin: [g.x + 3, g.z - 2], green };
   });
+  // six km of made up land around it: hills inland, a coast to the west and a town to the south
+  const fc = 301, step = 20, sea = -22;
+  const fy = new Float32Array(fc * fc);
+  const farLand = new Uint8Array(fc * fc);
+  let fMin = Infinity, fMax = -Infinity;
+  for (let j = 0; j < fc; j++) for (let i = 0; i < fc; i++) {
+    const x = (i - 150) * step, z = (j - 150) * step;
+    const coast = -1050 + 260 * noise(z / 700 + 5, 3) + 90 * noise(z / 160, 8);
+    const inland = smoothstep(0, 700, x - coast);
+    let y = sea + (x - coast) * 0.02 + inland * (26 + 90 * noise(x / 900 + 2, z / 900) * smoothstep(300, 2600, x) + 10 * noise(x / 240, z / 240));
+    if (Math.max(Math.abs(x), Math.abs(z)) < SIZE / 2) y = landY(x, z);
+    const wet = x < coast;
+    if (wet) y = sea;
+    fy[j * fc + i] = y;
+    fMin = Math.min(fMin, y);
+    fMax = Math.max(fMax, y);
+    farLand[j * fc + i] = wet ? 3 : z > 700 && noise(x / 500, z / 500) > 0.35 ? 2 : noise(x / 330 + 7, z / 330) > 0.52 ? 1 : 0;
+  }
+  const fScale = (fMax - fMin) / 65535;
+  const farHeights = Uint16Array.from(fy, (y) => Math.round((y - fMin) / fScale));
+
   const info: CourseInfo = {
     id: 'practice', name: 'Practice Course', place: 'Made up, not a real place',
     origin: { lat: 0, lon: 0, epsg: 0, e0: 0, n0: 0 },
@@ -168,8 +189,13 @@ export function practiceCourse(): Course {
     holes,
     lidar: { dataset: 'none, this ground is made up', year: 'none', groundPointsPerM2: 0 },
     credits: [],
+    far: {
+      height: { file: '', cols: fc, rows: fc, cell: step, min: fMin, scale: fScale },
+      land: { file: '', cols: fc, rows: fc, cell: step },
+      seaLevel: sea,
+    },
   };
-  return { info, heights, surface, error, trees: Float32Array.from(trees), made: true };
+  return { info, heights, surface, error, trees: Float32Array.from(trees), far: { heights: farHeights, land: farLand }, made: true };
 }
 
 function smoothstep(a: number, b: number, x: number): number {

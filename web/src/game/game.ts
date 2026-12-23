@@ -6,6 +6,7 @@ import { BAG, isPutter } from '../physics/clubs.ts';
 import { SURFACE_NAMES, Surface, type SurfaceId } from '../physics/ground.ts';
 import { playShot, puttSpeed } from '../physics/shot.ts';
 import type { Vec3 } from '../physics/vec.ts';
+import { infos, nearest } from '../render/models.ts';
 import { Stage } from '../render/stage.ts';
 import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
 import { far, scoreName, short } from './words.ts';
@@ -28,13 +29,17 @@ export class Game {
   private stale = false;
   // bumped when a hole restarts, so a shot still in the air can't finish into the new one
   private round = 0;
+  // when the distance to the pin was last shown, ten times a second is plenty while a ball flies
+  private told = 0;
 
   constructor(canvas: HTMLCanvasElement, still: boolean) {
     this.stage = new Stage(canvas, still);
     this.stage.rig.onFlown = () => setState({ flying: false, flown: 1 });
     this.stage.onBall = (p) => {
-      const h = this.hole;
-      if (h) setState({ toPin: Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) });
+      const h = this.hole, now = performance.now();
+      if (!h || now - this.told < 100) return;
+      this.told = now;
+      setState({ toPin: Math.hypot(p.x - h.pin[0], p.z - h.pin[1]) });
     };
   }
 
@@ -70,6 +75,7 @@ export class Game {
       setState({ progress: 0.82, loadingText: 'Planting the trees' });
       await pause();
       await this.stage.setCourse(course, land);
+      setState({ specs: Object.fromEntries(await infos()) });
       this.course = course;
       this.land = land;
       setState({
@@ -78,15 +84,42 @@ export class Game {
       });
       await pause();
       this.stage.setHole(course.info.holes[0]);
-      this.stage.hideBall();
-      this.stage.rig.overlook(1.25);
-      this.stage.rig.snap();
+      // warms up and times itself from the first tee, the busiest view there is
+      const first = course.info.holes[0];
+      this.ball = [first.tee[0], land.height(...first.tee), first.tee[1]];
+      this.heading = Math.atan2(first.pin[0] - first.tee[0], first.tee[1] - first.pin[1]);
+      const { rig } = this.stage;
+      rig.heading = this.heading;
+      rig.view = 'aim';
+      this.stage.placeBall(this.ball, true);
+      rig.snap();
+      await this.stage.warmUp('driver');
       this.stage.measure();
+      this.stage.hideBall();
+      rig.overlook(1.25);
+      rig.snap();
       setState({ progress: 1, screen: 'menu', mode: 'orbit' });
       this.stage.start();
+      this.prepare(course);
     } catch (e) {
       setState({ problem: e instanceof Error ? e.message : 'something went wrong' });
     }
+  }
+
+  // small jobs for while people read the start screen: the club viewer, every club's shaders and the other holes' flyovers. one at a time with gaps
+  private prepare(course: Course) {
+    const jobs: (() => unknown)[] = [
+      () => this.stage.readyStudio('driver'),
+      ...Object.values(getState().specs).filter((m) => m?.lie != null).map((m) => () => this.stage.readyClub(m!.name)),
+      ...course.info.holes.toReversed().map((h) => () => { if (getState().screen === 'menu' && this.course === course) this.stage.setHole(h); }),
+    ];
+    const next = async () => {
+      const job = jobs.shift();
+      if (!job || this.course !== course || getState().bag) return;
+      await job();
+      setTimeout(() => void next(), 60);
+    };
+    setTimeout(() => void next(), 400);
   }
 
   // looks at a hole without playing it
@@ -243,13 +276,14 @@ export class Game {
     this.stale = true;
     this.tick();
     setState({ busy: true, note: null, lift: false, strokes: s.strokes + 1 });
+    this.stage.showLine(null);
     this.stage.rig.lift = 0;
     const club = this.club;
     const launch = this.zone && !isPutter(club)
       ? humanSwing(club, s.power * this.lieShare(), this.heading, this.zone, Math.random)
       : { speed: puttSpeed(s.power * this.maxPutt(), s.stimp), launch: 0, spin: 0, heading: this.heading };
     const shot = playShot(this.ball, launch, land, { wind: isPutter(club) ? [0, 0, 0] : this.wind, stimp: s.stimp, hole: h.pin });
-    await this.stage.swing();
+    await this.stage.swing(isPutter(club), s.power);
     if (round !== this.round) return;
     this.stage.showZone(null);
     this.stage.showLine(null);
@@ -314,6 +348,26 @@ export class Game {
     this.stage.rig.overlook(1.25);
     this.stage.rig.snap();
     setState({ screen: 'menu', panel: null, mode: 'orbit', flying: false, busy: false, note: null });
+  }
+
+  // the club viewer. opens on a given club, on the one in hand, or on the driver
+  openBag(model?: string) {
+    const s = getState();
+    if (s.busy) return;
+    const wanted = model ?? (s.screen === 'play' ? this.club.model : 'driver');
+    // a club without its own model opens on the closest one that has one
+    const bag = nearest(wanted, (n) => !!s.specs[n]) ?? wanted;
+    this.stage.openStudio(bag);
+    setState({ bag, panel: null });
+  }
+  closeBag() {
+    this.stage.openStudio(null);
+    setState({ bag: null });
+  }
+  // picks the club on show for the next shot
+  takeClub(id: string) {
+    this.closeBag();
+    this.pickClub(BAG.findIndex((c) => c.id === id));
   }
 
   // changes a setting and saves it

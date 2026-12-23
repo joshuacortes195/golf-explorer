@@ -4,7 +4,12 @@ import { HoleLine } from './rig.ts';
 import { HASH_GLSL, HEIGHT_GLSL, SUN, bakePass, shared } from './shared.ts';
 
 // all the course maps the shaders read. they're made on the gpu once per course, so nothing extra gets downloaded
-export type CourseMaps = { error: THREE.DataTexture | null; dispose(): void };
+export type CourseMaps = {
+  error: THREE.DataTexture | null;
+  // tree shadows on the land around the course, a coarser map drawn once all the trees have their place
+  shadeAround(trees: Float32Array): void;
+  dispose(): void;
+};
 
 const target = (w: number, h: number, filter: THREE.MinificationTextureFilter = THREE.LinearMipmapLinearFilter) => {
   const t = new THREE.WebGLRenderTarget(w, h, {
@@ -28,6 +33,30 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
   shared.heightInfo.value.set(land.cols, land.rows, land.cell, some[Math.floor(some.length * 0.15)]);
   shared.halfSize.value.set(land.halfX, land.halfZ);
 
+  // the land around, when the course file has it
+  let farMap: THREE.DataTexture | null = null, farLand: THREE.DataTexture | null = null;
+  const { far } = info;
+  shared.farInfo.value.w = 0;
+  shared.mist.value.set(40, 900);
+  if (far && land.farMap && land.course.far) {
+    farMap = new THREE.DataTexture(land.farMap, far.height.cols, far.height.rows, THREE.RedFormat, THREE.FloatType);
+    farMap.needsUpdate = true;
+    shared.farMap.value = farMap;
+    shared.farInfo.value.set(far.height.cols, far.height.rows, far.height.cell, 1);
+    // one color channel per kind, so the edges between them blend
+    const kinds = new Uint8Array(land.course.far.land.length * 4);
+    land.course.far.land.forEach((v, i) => { if (v > 0 && v < 4) kinds[i * 4 + v - 1] = 255; });
+    farLand = new THREE.DataTexture(kinds, far.land.cols, far.land.rows);
+    farLand.magFilter = THREE.LinearFilter;
+    farLand.minFilter = THREE.LinearMipmapLinearFilter;
+    farLand.generateMipmaps = true;
+    farLand.needsUpdate = true;
+    shared.farLand.value = farLand;
+    // the mist only hides the last bit before the map ends
+    const reach = Math.min(far.height.cols, far.height.rows) * far.height.cell * 0.5 - Math.max(land.halfX, land.halfZ);
+    shared.mist.value.set(reach * 0.55, reach * 0.97);
+  }
+
   // slope map: r and g hold the slope along x and z, b how hollow the ground is for a touch of shade in dips
   const slope = target(Math.min(limit, land.cols), Math.min(limit, land.rows));
   bakePass(renderer, slope, /* glsl */ `
@@ -45,7 +74,7 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
       // squeezed so gentle slopes, most of a golf course, get most of the steps
       vec2 packed = sign(s) * sqrt(min(abs(s) / 2.0, 1.0));
       gl_FragColor = vec4(packed * 0.5 + 0.5, clamp(hollow * 0.8 + 0.5, 0.0, 1.0), 1.0);
-    }`, { heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize });
+    }`, { heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo });
   slope.texture.anisotropy = 1;
   shared.slopeMap.value = slope.texture;
 
@@ -77,7 +106,8 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
       }
       gl_FragColor = sum / total;
     }`, idUniforms);
-  shared.coverA.value = coverA.texture;
+  const smoothA = straighten(renderer, coverA, s.cols * s.cell, s.rows * s.cell);
+  shared.coverA.value = smoothA.texture;
   // b: path, tee, trees or out of bounds, and which way each fairway stripe was mowed
   const small = Math.min(0.5, limit / 2 / Math.max(s.cols, s.rows)) * (s.cell < 0.75 ? 1 : 2);
   const coverB = target(Math.round(s.cols * small), Math.round(s.rows * small));
@@ -95,14 +125,15 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
       }
       gl_FragColor = vec4(sum / total, texture2D(lanes, vUv).r);
     }`, { ...idUniforms, lanes: { value: lanes.texture } });
-  shared.coverB.value = coverB.texture;
+  const smoothB = straighten(renderer, coverB, s.cols * s.cell, s.rows * s.cell);
+  shared.coverB.value = smoothB.texture;
   ids.dispose();
   lanes.dispose();
 
   // shade map: r how much sun the trees block, g shade right under them, b how tall the canopy is over 40 m
   const shade = target(Math.min(limit, 2048), Math.min(limit, 2048));
   shade.texture.anisotropy = 1;
-  bakeShade(renderer, shade, trees);
+  bakeShade(renderer, shade, trees, shared.halfSize.value);
   shared.shadeMap.value = shade.texture;
 
   // the height error, r is the error and g says if anything was measured there
@@ -120,12 +151,67 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
     errorMap.generateMipmaps = true;
     errorMap.needsUpdate = true;
   }
+  // slopes of the land around, packed like the course's own
+  const farSlope = target(far?.height.cols ?? 1, far?.height.rows ?? 1);
+  if (farMap && far) {
+    bakePass(renderer, farSlope, /* glsl */ `
+      varying vec2 vUv;
+      uniform highp sampler2D map; uniform vec4 info;
+      float at(ivec2 p) { return texelFetch(map, clamp(p, ivec2(0), ivec2(info.xy) - 1), 0).r; }
+      void main() {
+        ivec2 c = ivec2(vUv * info.xy);
+        vec2 s = vec2(at(c + ivec2(1, 0)) - at(c - ivec2(1, 0)), at(c + ivec2(0, 1)) - at(c - ivec2(0, 1))) / (2.0 * info.z);
+        gl_FragColor = vec4(sign(s) * sqrt(min(abs(s) / 2.0, 1.0)) * 0.5 + 0.5, 0.5, 1.0);
+      }`, { map: { value: farMap }, info: shared.farInfo });
+    shared.farSlope.value = farSlope.texture;
+  }
+  const farShade = target(phone ? 512 : 1024, phone ? 512 : 1024);
+  shared.farShade.value = farShade.texture;
+  shared.aroundHalf.value.set(land.halfX + 950, land.halfZ + 950);
+
   return {
     error: errorMap,
+    shadeAround(all) { bakeShade(renderer, farShade, all, shared.aroundHalf.value); },
     dispose() {
-      for (const t of [heightMap, slope, coverA, coverB, shade, errorMap]) t?.dispose();
+      for (const t of [heightMap, farMap, farLand, slope, smoothA, smoothB, shade, farSlope, farShade, errorMap]) t?.dispose();
     },
   };
+}
+
+// the surface grid is made of half metre squares, so an edge that runs at a slight angle comes out as a staircase. this finds
+// which way each edge runs and blurs only along it, a few metres each way. the steps melt into a straight line, and thin things
+// like paths keep their width. it hands back a new map and throws the old one away
+function straighten(renderer: THREE.WebGLRenderer, from: THREE.WebGLRenderTarget, wide: number, deep: number): THREE.WebGLRenderTarget {
+  const out = target(from.width, from.height);
+  bakePass(renderer, out, /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D map; uniform vec2 metres;
+    // average over about two and a half metres, steady enough to tell the direction from
+    vec4 calm(vec2 p) { return textureLod(map, p, 1.6); }
+    void main() {
+      vec4 here = textureLod(map, vUv, 0.0);
+      vec2 e = 1.3 / metres;
+      vec4 gx = calm(vUv + vec2(e.x, 0.0)) - calm(vUv - vec2(e.x, 0.0));
+      vec4 gy = calm(vUv + vec2(0.0, e.y)) - calm(vUv - vec2(0.0, e.y));
+      vec4 result = here;
+      for (int c = 0; c < 4; c++) {
+        // the last channel of the second map holds the stripes, those are smooth already
+        vec2 g = vec2(gx[c], gy[c]);
+        float steep = length(g);
+        if (steep < 0.02) continue;
+        vec2 along = vec2(-g.y, g.x) / steep / metres;
+        float sum = 0.0, total = 0.0;
+        for (int i = -7; i <= 7; i++) {
+          float d = float(i) * 0.5, w = exp(-d * d * 0.16);
+          sum += w * textureLod(map, vUv + along * d, 0.0)[c];
+          total += w;
+        }
+        result[c] = mix(here[c], sum / total, smoothstep(0.02, 0.10, steep));
+      }
+      gl_FragColor = result;
+    }`, { map: { value: from.texture }, metres: { value: new THREE.Vector2(wide, deep) } });
+  from.dispose();
+  return out;
 }
 
 // the mowing stripes, bands 5.5 m wide that run alongside each hole. every short piece of a hole line paints the ground around
@@ -174,7 +260,7 @@ function bakeLanes(renderer: THREE.WebGLRenderer, land: Land, w: number, h: numb
 }
 
 // one flat square per tree, three times over: its shadow stretched away from the sun, the dark spot under it, and its height
-function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, trees: Float32Array) {
+function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, trees: Float32Array, reach: THREE.Vector2) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -185,12 +271,12 @@ function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, 
   const flat = new THREE.Vector2(-SUN.x, -SUN.z).normalize();
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize,
-      away: { value: flat }, reach: { value: Math.hypot(SUN.x, SUN.z) / SUN.y }, mode: { value: 0 },
+      heightMap: shared.heightMap, heightInfo: shared.heightInfo, halfSize: shared.halfSize, farMap: shared.farMap, farInfo: shared.farInfo,
+      away: { value: flat }, reach: { value: Math.hypot(SUN.x, SUN.z) / SUN.y }, mode: { value: 0 }, extent: { value: reach },
     },
     vertexShader: /* glsl */ `
       attribute vec3 spot; attribute vec2 size;
-      uniform vec2 away; uniform float reach; uniform int mode;
+      uniform vec2 away, extent; uniform float reach; uniform int mode;
       varying vec2 vAt; varying vec2 vSpot; varying float vTall;
       ${HEIGHT_GLSL}
       void main() {
@@ -203,7 +289,7 @@ function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, 
           vec2 side = vec2(-away.y, away.x);
           p += away * t + away * vAt.x * length(vec2(size.y, size.x * 0.4 * reach)) + side * vAt.y * size.y;
         } else p += vAt * size.y * (mode == 1 ? 1.5 : 1.0);
-        gl_Position = vec4(p / halfSize, 0.0, 1.0);
+        gl_Position = vec4(p / extent, 0.0, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform int mode;

@@ -13,6 +13,12 @@ export type CourseInfo = {
   holes: Hole[];
   lidar: { dataset: string; year: number | string; groundPointsPerM2: number; flown?: string[]; heldOutRmse?: { course?: number; greens?: number } };
   credits: string[];
+  // the real land around the course, coarser and much wider. older course files don't have it
+  far?: {
+    height: { file: string; cols: number; rows: number; cell: number; min: number; scale: number };
+    land: { file: string; cols: number; rows: number; cell: number };
+    seaLevel: number | null;
+  } | null;
 };
 export type XZ = [number, number];
 export type Hole = { number: number; par: number; line: XZ[]; tee: XZ; pin: XZ; green: XZ[] };
@@ -25,6 +31,8 @@ export type Course = {
   error: Uint8Array | null;
   // five numbers a tree: x, z, ground height, height, crown radius
   trees: Float32Array;
+  // the land around it: heights, and what's on it (0 open, 1 trees, 2 built up, 3 water)
+  far: { heights: Uint16Array; land: Uint8Array } | null;
   made: boolean;
 };
 export type CourseEntry = { id: string; name: string; place: string };
@@ -77,19 +85,22 @@ export async function loadCourse(id: string, onProgress: (share: number) => void
   const res = await fetch(`${base}course.json`);
   if (!res.ok) throw new Error(`could not load the course ${id}`);
   const info = (await res.json()) as CourseInfo;
-  const { height: h, surface: s, error: e, trees } = info;
+  const { height: h, surface: s, error: e, trees, far } = info;
   const cells = (g: { cols: number; rows: number }, what: string) => num(g?.cols, `${what} cols`) * num(g?.rows, `${what} rows`);
-  const sizes = [cells(h, 'height') * 2, cells(s, 'surface'), num(trees?.count ?? 0, 'tree count') * 20, e ? cells(e, 'error') : 0];
+  const sizes = [cells(h, 'height') * 2, cells(s, 'surface'), num(trees?.count ?? 0, 'tree count') * 20, e ? cells(e, 'error') : 0,
+    far ? cells(far.height, 'far height') * 2 : 0, far ? cells(far.land, 'far land') : 0];
   const want = sizes.reduce((a, b) => a + b, 0);
   let got = 0;
   const count = (n: number) => { got += n; onProgress(Math.min(1, got / want)); };
 
-  // the error map and the trees are extras, the course still works without them
-  const [heights, surface, treeBytes, errorBytes] = await Promise.all([
+  // the error map, the trees and the land around are extras, the course still works without them
+  const [heights, surface, treeBytes, errorBytes, farHeights, farLand] = await Promise.all([
     grab(base + h.file, count),
     grab(base + s.file, count),
     trees?.count ? grab(base + trees.file, count).catch(() => null) : null,
     e ? grab(base + e.file, count).catch(() => null) : null,
+    far ? grab(base + far.height.file, count).catch(() => null) : null,
+    far ? grab(base + far.land.file, count).catch(() => null) : null,
   ]);
   if (heights.byteLength !== sizes[0]) throw new Error('course file: the height grid is the wrong size');
   if (surface.byteLength !== sizes[1]) throw new Error('course file: the surface grid is the wrong size');
@@ -99,6 +110,8 @@ export async function loadCourse(id: string, onProgress: (share: number) => void
     surface: new Uint8Array(surface),
     trees: new Float32Array(treeBytes && treeBytes.byteLength % 20 === 0 ? treeBytes : new ArrayBuffer(0)),
     error: errorBytes && errorBytes.byteLength === sizes[3] ? new Uint8Array(errorBytes) : null,
+    far: farHeights?.byteLength === sizes[4] && farLand?.byteLength === sizes[5] && far
+      ? { heights: new Uint16Array(farHeights), land: new Uint8Array(farLand) } : null,
     made: false,
   };
 }

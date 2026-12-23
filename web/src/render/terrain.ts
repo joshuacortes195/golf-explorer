@@ -17,6 +17,10 @@ export function groundY(land: Land, x: number, z: number): number {
   const h = land.height(ix, iz);
   const out = Math.hypot(x - ix, z - iz);
   if (out === 0) return h;
+  if (land.farMap) {
+    const t = Math.min(1, out / 160);
+    return land.farHeight(x, z) + (h - land.farHeight(ix, iz)) * (1 - t * t * (3 - 2 * t));
+  }
   const hills = shared.heightInfo.value.w + 7 * Math.sin(x / 171 + 1.3) * Math.cos(z / 213) + 4 * Math.sin(x / 83 - z / 97);
   const t = Math.min(1, out / 900);
   return h + (hills - h) * t * t * (3 - 2 * t);
@@ -142,7 +146,10 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
     fragmentShader: /* glsl */ `
       #include <common>
       varying vec3 vAt;
-      uniform sampler2D slopeMap, coverA, coverB, shadeMap, errorMap;
+      uniform sampler2D slopeMap, coverA, coverB, shadeMap, errorMap, farLand, farSlope, farShade;
+      uniform vec2 aroundHalf;
+      uniform vec4 farInfo;
+      uniform vec4 thinA[4], thinB[4];
       uniform samplerCube skyMap;
       uniform highp sampler2DShadow nearShadow;
       uniform mat4 nearMatrix;
@@ -175,8 +182,22 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         sum += texture(nearShadow, vec3(s.xy + t * vec2(-1.4, 0.6), z));
         return mix(baked, sum * 0.25, inside);
       }
-      // how tall the trees are at a point, for the reflections in the water
-      float canopyAt(vec2 p) { return textureLod(shadeMap, p / halfSize * 0.5 + 0.5, 1.0).b * 40.0; }
+      // how much sun a thin rod lets through: finds how close the line toward the sun passes to it. always at least a pixel
+      // wide and lighter instead when it's thinner than that, so it never breaks up into dashes
+      float rodLight(vec3 p, vec4 a, vec4 b, float pixel) {
+        vec3 d = b.xyz - a.xyz, w = p - a.xyz;
+        float along = dot(sunDir, d), e = dot(d, d), c = dot(sunDir, w), f = dot(d, w);
+        float t = clamp((f - c * along) / max(e - along * along, 1e-6), 0.0, 1.0);
+        float s = t * along - c;
+        if (s < 0.0) return 1.0;
+        float r = mix(a.w, b.w, t), off = length(w + sunDir * s - d * t);
+        // the sun isn't a point, so shadows get softer the further they fall
+        float soft = pixel + s * 0.006;
+        float wide = max(r, soft * 0.7);
+        return 1.0 - (1.0 - smoothstep(wide - soft * 0.6, wide + soft * 0.6, off)) * min(1.0, r / wide);
+      }
+      // how tall the trees are at a point, for the reflections in the water. wide looks up an average over that many metres
+      float canopyAt(vec2 p, float wide) { return textureLod(shadeMap, p / halfSize * 0.5 + 0.5, log2(max(wide, 1.0)) + 0.5).b * 40.0; }
 
       void main() {
         vec2 p = vAt.xz;
@@ -206,10 +227,11 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         vec2 wobble = ((vec2(slow.b, big.b) - 0.5) * 0.8 + (fine.gr - 0.5) * 0.14 * close) / (halfSize * 2.0);
         vec4 a = texture2D(coverA, uv + wobble) * (1.0 - beyond);
         vec4 b = texture2D(coverB, uv + wobble) * (1.0 - beyond);
-        vec4 shade = texture2D(shadeMap, uv) * (1.0 - beyond);
+        vec4 shade = mix(texture2D(shadeMap, uv), texture2D(farShade, p / aroundHalf * 0.5 + 0.5) * step(max(abs(p.x) - aroundHalf.x, abs(p.y) - aroundHalf.y), 0.0), beyond);
         vec4 packedSlope = texture2D(slopeMap, clamp(uv, 0.0, 1.0));
         vec2 s = (packedSlope.rg - 0.502) * 2.0;
-        s = sign(s) * s * s * 2.0 * (1.0 - beyond);
+        if (beyond > 0.0) s = mix(s, (texture2D(farSlope, p / (farInfo.xy * farInfo.z) + 0.5).rg - 0.502) * 2.0 * farInfo.w, beyond);
+        s = sign(s) * s * s * 2.0;
 
         float fairway = edge(a.r + a.g * 0.9 + b.g * 0.8, 0.12);
         float collar = edge(a.g * 1.45, 0.10);
@@ -226,7 +248,24 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         rough = mix(rough, floor_, wild * smoothstep(0.02, 0.35, shade.g) * 0.85);
         // past the course it's fields and far woods
         float field = beyond > 0.0 ? smoothstep(0.42, 0.6, textureLod(noiseMap, p / 900.0, 0.0).b) : 0.0;
-        rough = mix(rough, mix(vec3(0.030, 0.056, 0.014), vec3(0.092, 0.106, 0.034), field), beyond * 0.7);
+        // the country look creeps in from 150 m inside the edge wherever it isn't golf, so there's no line where the map ends
+        vec2 inner = abs(p) - halfSize;
+        float rim = max(inner.x, inner.y);
+        float outside = max(beyond, max(wild * smoothstep(-190.0, -20.0, rim), smoothstep(-30.0, 6.0, rim) * (1.0 - max(fairway, collar))));
+        vec3 country = mix(rough, mix(vec3(0.030, 0.056, 0.014), vec3(0.092, 0.106, 0.034), field), 0.7);
+        if (farInfo.w > 0.5 && outside > 0.0) {
+          // the real land around: dry grass, tree cover, and towns as a speckle of roofs, streets and gardens
+          vec4 land = texture2D(farLand, p / (farInfo.xy * farInfo.z) + 0.5);
+          country = mix(vec3(0.072, 0.092, 0.026), vec3(0.150, 0.128, 0.058), smoothstep(0.3, 0.7, big.b * 0.5 + slow.b * 0.5));
+          country = mix(country, vec3(0.026, 0.046, 0.013) * (0.7 + 0.6 * mid.g), land.r);
+          vec2 lot = p / vec2(21.0, 27.0);
+          float roof = hash12(floor(lot)), street = smoothstep(0.86, 0.92, max(fract(lot.x), fract(lot.y)));
+          vec3 town = mix(vec3(0.060, 0.082, 0.028), mix(vec3(0.21, 0.13, 0.09), vec3(0.22, 0.21, 0.19), roof), step(0.45, roof) * 0.75);
+          town = mix(mix(town, vec3(0.13, 0.13, 0.125), street), vec3(0.120, 0.112, 0.082), smoothstep(250.0, 1500.0, dist));
+          country = mix(country, town, land.g);
+          country = mix(country, vec3(0.020, 0.045, 0.045), land.b);
+        }
+        rough = mix(rough, country, outside);
 
         // the stripes: grass leaning away from you looks lighter, so mowing up and down leaves bands
         float lane = smoothstep(0.5 - max(fwidth(b.a), 0.06), 0.5 + max(fwidth(b.a), 0.06), b.a) * 2.0 - 1.0;
@@ -260,6 +299,13 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
 
         // sun, sky light and a soft sheen when you look across lit grass toward the sun
         float sun = sunAt(vAt, shade);
+        if (dist < 160.0) {
+          float pixel = fwidth(dist) + dist * 0.0006;
+          for (int i = 0; i < 4; i++) {
+            vec2 o = p - thinA[i].xz;
+            if (thinA[i].w > 0.0 && dot(o, o) < 144.0) sun *= rodLight(vAt, thinA[i], thinB[i], min(pixel, 0.12));
+          }
+        }
         vec3 look = normalize(cameraPosition - vAt);
         float lit = max(dot(n, sunDir), 0.0);
         float grass = (1.0 - sand) * (1.0 - path);
@@ -277,22 +323,22 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           r.y = abs(r.y) + 0.004;
           // looked up a bit higher than it should be, a pond in the shade of trees never mirrors the bright horizon
           vec3 mirror = textureCube(skyMap, vec3(-r.x, r.y + 0.16, r.z)).rgb * 0.24;
-          // walks along the reflected line and gathers the trees it passes through
-          // every pixel starts a little further along, so the steps blur into ripples and no tree falls between them
-          float step_ = 2.0 * (1.0 + 0.16 * hash12(gl_FragCoord.xy)), along = step_;
+          // walks along the reflected line and gathers the trees it passes. steps get longer with distance and each one looks at
+          // an average that wide, so nothing falls between them and there's no noise
+          float along = 2.0;
           float seen = 0.0;
           vec3 trees = vec3(0.0);
-          for (int i = 0; i < 22; i++) {
+          for (int i = 0; i < 18; i++) {
+            float wide = 1.0 + along * 0.2;
             vec3 q = vAt + r * along;
-            float top = canopyAt(q.xz);
-            if (q.y - vAt.y > 38.0) break;
+            if (q.y - vAt.y > 36.0 || seen > 0.96) break;
+            float top = canopyAt(q.xz, wide);
             // treetops are thin, so they only half hide the sky. that also keeps the edge soft
             float high = (q.y - vAt.y) / max(top, 0.1);
-            float hit = top > 1.0 ? smoothstep(1.0, 0.65, high) * 0.7 * (1.0 - seen) : 0.0;
+            float hit = smoothstep(0.6, 3.0, top) * smoothstep(1.15, 0.5, high) * 0.62 * (1.0 - seen);
             seen += hit;
-            trees += hit * mix(vec3(0.018, 0.030, 0.010), vec3(0.075, 0.110, 0.030), clamp(high * high, 0.0, 1.0));
-            if (seen > 0.95) break;
-            along += step_; step_ *= 1.16;
+            trees += hit * mix(vec3(0.016, 0.028, 0.010), vec3(0.060, 0.092, 0.026), clamp(high * high, 0.0, 1.0));
+            along += wide;
           }
           mirror = mirror * (1.0 - seen) + trees;
           float fres = 0.03 + 0.97 * pow(1.0 - max(dot(look, wn), 0.0), 5.0);
