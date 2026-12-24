@@ -6,10 +6,12 @@ export function Loading({ game }: { game: Game | null }) {
   const progress = useGame((s) => s.progress);
   const text = useGame((s) => s.loadingText);
   const problem = useGame((s) => s.problem);
+  // coming in from the clouds this stays a moment to fade out. the start screen's own title takes over from this one
+  const leaving = useGame((s) => s.screen !== 'loading');
   return (
-    <div className="loading">
+    <div className={leaving ? 'loading leaving' : 'loading'} aria-hidden={leaving}>
       <div className="loading-box">
-        <h1 className="title">Golf Explorer</h1>
+        {leaving ? <p className="title">Golf Explorer</p> : <h1 className="title">Golf Explorer</h1>}
         {problem ? (
           <div role="alert">
             <p>That course didn't load: {problem}.</p>

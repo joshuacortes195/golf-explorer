@@ -5,6 +5,7 @@ import type { LandingZone } from '../physics/aim.ts';
 import type { PathPoint, Shot } from '../physics/shot.ts';
 import { buildSea, buildTown } from './around.ts';
 import { Grass } from './grass.ts';
+import type { Arrival } from '../game/arrival.ts';
 import { bakeMaps, type CourseMaps } from './maps.ts';
 import { ClubRig } from './club.ts';
 import { buildCup } from './cup.ts';
@@ -82,6 +83,7 @@ export class Stage {
   private readonly still: boolean;
   private readonly phone: boolean;
   private raf = 0;
+  private arrival: Arrival | null = null;
   onBall: ((pos: THREE.Vector3) => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement, still: boolean) {
@@ -172,6 +174,17 @@ export class Stage {
     await this.placeProps(course, land);
     this.applyLevel();
     this.shadowStale = true;
+    this.settle();
+  }
+
+  // the clouds you arrive through. they're in the scene before the shaders get built, so starting costs nothing
+  addArrival(arrival: Arrival) {
+    this.arrival = arrival;
+    this.scene.add(arrival.mesh);
+  }
+  // the speed watch starts fresh once it's over, falling through clouds says nothing about the course
+  dropArrival() {
+    this.arrival = null;
     this.settle();
   }
 
@@ -480,6 +493,7 @@ export class Stage {
     }
     shared.time.value += this.still ? 0 : dt;
     this.stepShot(dt);
+    if (this.raf) this.stepArrival();
     this.rig.update(dt);
     const { camera } = this.rig;
     shared.eyeAt.value.copy(camera.position);
@@ -494,6 +508,11 @@ export class Stage {
     this.grass.update(camera, this.rig.height);
     this.renderer.render(this.scene, camera);
     this.moveTags();
+  }
+
+  // moves the arrival along. if it ever breaks, the start screen is already there
+  private stepArrival() {
+    try { this.arrival?.step(performance.now()); } catch { this.arrival?.stop('broken'); }
   }
 
   setTags(pin: HTMLElement | null, land: HTMLElement | null) { this.tags = { pin, land }; }
@@ -571,7 +590,7 @@ export class Stage {
   // steps down a level after three slow half seconds in a row, or one really slow one after a step up. after six seconds of steady full speed it tries one level up,
   // and if that turns out too slow it goes back and never tries that one again
   private watchSpeed() {
-    if (performance.now() < this.quietUntil || document.hidden || this.inStudio) return;
+    if (performance.now() < this.quietUntil || document.hidden || this.inStudio || this.arrival) return;
     this.slow = this.fps < (this.climbed ? 52 : 42) ? this.slow + 1 : 0;
     this.quick = this.fps > 57 ? this.quick + 1 : 0;
     if ((this.slow >= 3 || (this.climbed && this.fps < 32)) && this.level < LEVELS.length - 1) {
@@ -637,6 +656,7 @@ export class Stage {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.arrival?.stop('done');
     window.removeEventListener('resize', this.resize);
     document.removeEventListener('visibilitychange', this.settle);
     this.terrain?.dispose();

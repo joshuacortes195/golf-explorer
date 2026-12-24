@@ -23,6 +23,7 @@ export function App() {
   const [works] = useState(hasWebGL2);
   const screen = useGame((s) => s.screen);
   const bag = useGame((s) => s.bag !== null);
+  const high = useGame((s) => s.arriving === 'high');
 
   // starts the 3d side once the canvas is on the page
   useEffect(() => {
@@ -55,7 +56,7 @@ export function App() {
       )}
       {game && !bag && screen === 'menu' && <Menu game={game} />}
       {game && screen !== 'loading' && <Sheets game={game} />}
-      {screen === 'loading' && <Loading game={game} />}
+      {(screen === 'loading' || high) && <Loading game={game} />}
     </>
   );
 }

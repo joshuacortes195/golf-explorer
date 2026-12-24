@@ -13,6 +13,8 @@ export type Note = { title: string; detail: string; bad?: boolean } | null;
 export type State = {
   screen: Screen;
   progress: number;
+  // coming in from the clouds: high is before the words show, low is while they come in
+  arriving: 'high' | 'low' | null;
   loadingText: string;
   problem: string | null;
   courses: CourseEntry[];
@@ -54,7 +56,7 @@ export type State = {
 };
 
 let state: State = {
-  screen: 'loading', progress: 0, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
+  screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
   hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, bag: null, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
   yards: true, stimp: 10, windMax: 4, puttLine: true, errorMap: false, hasError: false,

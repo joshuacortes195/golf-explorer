@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
 import { Icon } from './icons.tsx';
@@ -7,12 +8,22 @@ export function Menu({ game }: { game: Game }) {
   const courses = useGame((s) => s.courses);
   const course = useGame((s) => s.course);
   const made = useGame((s) => s.made);
+  const arriving = useGame((s) => s.arriving);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  // coming in from the clouds the title starts exactly where the loading screen had it, then moves to its own place
+  useLayoutEffect(() => {
+    const here = title.current, there = document.querySelector('.leaving .title');
+    if (!here || !there) return;
+    const [a, b] = [here, there].map((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); });
+    here.style.setProperty('--from', `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width})`);
+  }, []);
   if (!course) return null;
   const par = course.holes.reduce((n, h) => n + h.par, 0);
   return (
-    <main className="menu">
+    <main className="menu" data-arriving={arriving ?? undefined}>
       <div className="menu-box">
-        <h1 className="title">Golf Explorer</h1>
+        <h1 className="title" ref={title}>Golf Explorer</h1>
         <p className="lead">{made ? 'A made up course to try things on. Fly it, then play it.' : 'Real courses, rebuilt from public laser scans of the ground. Fly one, then play it.'}</p>
         {courses.length > 1 && (
           <ul className="courses" aria-label="Courses">

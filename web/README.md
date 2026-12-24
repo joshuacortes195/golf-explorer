@@ -77,6 +77,7 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 - the land around the course uses the coarser `far` grids when the course file has them, and slides into the fine ground over 160 m. The two only agree at shared corners, up to 6.4 m apart in between, so the outside starts from the exact edge height and a test walks the whole edge looking for a step. The sea is a flat disc at sea level that goes out to the horizon
 - water mirrors the sky and walks along the reflected line to find trees
 - the club swings from two joints, the shoulders and the wrists, and the ball leaves at the moment the face gets there. If you asked your system for less motion the swing is skipped
+- the first time you open it, the camera falls out of the clouds onto the start screen's own view. The clouds are seven flat sheets worked out in one pass over the screen, and it all happens after the speed test, so it costs no loading time. Any tap, key or scroll skips it, and shared links, a refresh and people who asked for less motion never get it
 - shaders get built while the loading screen is up, or while you read the start screen, so the first swing doesn't stutter
 - five quality levels. It times itself while loading, then keeps watching and steps up or down
 

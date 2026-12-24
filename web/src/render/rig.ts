@@ -49,6 +49,8 @@ export class Rig {
   yaw = 0.6;
   pitch = 0.42;
   distance = 320;
+  // how far off that the camera still is while it comes in from the clouds
+  away: { yaw: number; pitch: number; distance: number } | null = null;
   // aim: the ball, which way it's headed, and how high the camera is lifted (0 to 1)
   readonly ball = new THREE.Vector3();
   heading = 0;
@@ -218,11 +220,12 @@ export class Rig {
       wantLook.y -= this.bottom * back * 0.5;
       this.lastBall.copy(this.ball);
     } else {
-      const c = Math.cos(this.pitch);
+      const yaw = this.yaw + (this.away?.yaw ?? 0), pitch = this.pitch + (this.away?.pitch ?? 0), distance = this.distance + (this.away?.distance ?? 0);
+      const c = Math.cos(pitch);
       want.set(
-        this.focus.x + Math.sin(this.yaw) * c * this.distance,
-        this.focus.y + Math.sin(this.pitch) * this.distance,
-        this.focus.z + Math.cos(this.yaw) * c * this.distance,
+        this.focus.x + Math.sin(yaw) * c * distance,
+        this.focus.y + Math.sin(pitch) * distance,
+        this.focus.z + Math.cos(yaw) * c * distance,
       );
       wantLook.copy(this.focus);
       wantLook.y -= this.bottom * this.distance * 0.25;

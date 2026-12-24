@@ -8,6 +8,7 @@ import { playShot, puttSpeed } from '../physics/shot.ts';
 import type { Vec3 } from '../physics/vec.ts';
 import { infos, nearest } from '../render/models.ts';
 import { Stage } from '../render/stage.ts';
+import { Arrival, wantsArrival } from './arrival.ts';
 import { readPlace, writePlace, type Place } from './link.ts';
 import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
 import { far, scoreName, short } from './words.ts';
@@ -65,7 +66,9 @@ export class Game {
     if (!courses.length || asked === 'practice') courses.push({ id: 'practice', name: 'Practice Course', place: 'Made up, not a real place' });
     setState({ courses });
     const known = courses.find((c) => c.id === asked);
-    await this.load(known?.id ?? courses[0].id);
+    const { still } = this.stage.rig;
+    const arrive = wantsArrival({ search: location.search, still, hidden: document.hidden, shelf: () => sessionStorage });
+    await this.load(known?.id ?? courses[0].id, arrive);
     if (known || !asked) this.goTo(place);
     this.linking = true;
   }
@@ -128,7 +131,7 @@ export class Game {
     }
   }
 
-  async load(id: string) {
+  async load(id: string, arrive = false) {
     this.round++;
     setState({ screen: 'loading', progress: 0, loadingText: 'Getting the course', problem: null, panel: null, errorMap: false });
     try {
@@ -162,17 +165,45 @@ export class Game {
       rig.view = 'aim';
       this.stage.placeBall(this.ball, true);
       rig.snap();
+      const arrival = arrive ? this.makeArrival(course) : null;
       await this.stage.warmUp('driver');
       this.stage.measure();
       this.stage.hideBall();
       rig.overlook(1.25);
       rig.snap();
-      setState({ progress: 1, screen: 'menu', mode: 'orbit' });
+      const falling = !!arrival && this.startArrival(arrival);
+      setState({ progress: 1, screen: 'menu', mode: 'orbit', arriving: falling ? 'high' : null });
       this.stage.start();
-      this.prepare(course);
+      if (!falling) this.prepare(course);
     } catch (e) {
       setState({ problem: e instanceof Error ? e.message : 'something went wrong' });
     }
+  }
+
+  // sets up the fall through the clouds. the small background jobs wait until it's over, they'd make it stutter
+  private makeArrival(course: Course): Arrival | null {
+    try {
+      const arrival = new Arrival();
+      arrival.onWords = () => setState({ arriving: 'low' });
+      arrival.onOver = () => {
+        this.stage.dropArrival();
+        setState({ arriving: null });
+        this.prepare(course);
+      };
+      this.stage.addArrival(arrival);
+      return arrival;
+    } catch { return null; }
+  }
+
+  // lets go of the camera. false when it can't, or when they switched tabs while it loaded. the start screen shows as always then
+  private startArrival(arrival: Arrival): boolean {
+    const { rig } = this.stage;
+    try {
+      if (!document.hidden) { arrival.start(rig, window, () => sessionStorage); return true; }
+    } catch { rig.away = null; rig.snap(); }
+    arrival.dispose();
+    this.stage.dropArrival();
+    return false;
   }
 
   // small jobs for while people read the start screen: the club viewer, every club's shaders and the other holes' flyovers. one at a time with gaps
