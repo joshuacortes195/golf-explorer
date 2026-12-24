@@ -299,27 +299,36 @@ export class Stage {
     this.studio.still = this.still;
     await this.studio.show(name);
     // draws it once into a single hidden pixel, so the first real look at it has nothing left to set up
-    if (this.inStudio || !this.raf) return;
-    this.hiddenPixel(this.studio.scene, this.studio.camera);
+    const { studio } = this;
+    await this.beforeFrame(() => { if (!this.inStudio) this.hiddenPixel(studio.scene, studio.camera); });
   }
 
   // builds one club's shaders for the course, so changing clubs doesn't freeze a frame
   async readyClub(name: string) {
     const { object } = await loadModel(name);
     await this.renderer.compileAsync(object, this.rig.camera, this.scene);
-    if (this.inStudio || this.shot) return;
     // the last bit of setup only happens on a real draw, so it gets one with everything but the lights hidden
-    const copy = object.clone();
-    copy.traverse((o) => { o.frustumCulled = false; });
-    const rest = this.scene.children.filter((o) => o.visible && !(o instanceof THREE.Light));
-    for (const o of rest) o.visible = false;
-    this.scene.add(copy);
-    this.hiddenPixel(this.scene, this.rig.camera);
-    this.scene.remove(copy);
-    for (const o of rest) o.visible = true;
+    await this.beforeFrame(() => {
+      if (this.inStudio || this.shot) return;
+      const copy = object.clone();
+      copy.traverse((o) => { o.frustumCulled = false; });
+      const rest = this.scene.children.filter((o) => o.visible && !(o instanceof THREE.Light));
+      for (const o of rest) o.visible = false;
+      this.scene.add(copy);
+      this.hiddenPixel(this.scene, this.rig.camera);
+      this.scene.remove(copy);
+      for (const o of rest) o.visible = true;
+    });
   }
 
-  // draws something into a single pixel in the corner. the next real frame covers it before anyone sees
+  // runs something right before the next frame gets drawn. anything that touches the canvas goes here, it's wiped after every
+  // frame and drawing on it in between could leave it empty for a moment
+  private readonly due: (() => void)[] = [];
+  private beforeFrame(job: () => void): Promise<void> {
+    return new Promise((done) => { this.due.push(() => { job(); done(); }); });
+  }
+
+  // draws something into a single pixel in the corner. the real frame right after covers it before anyone sees
   private hiddenPixel(scene: THREE.Scene, camera: THREE.Camera) {
     this.renderer.setScissorTest(true);
     this.renderer.setScissor(0, 0, 1, 1);
@@ -588,16 +597,18 @@ export class Stage {
     this.last = this.windowStart = performance.now();
     const frame = (now: number) => {
       this.raf = requestAnimationFrame(frame);
-      // a long gap, like a hidden tab, only counts as a short one
-      this.draw(Math.min(0.1, Math.max(0, (now - this.last) / 1000)));
-      this.last = now;
       this.frames++;
       if (now - this.windowStart >= 500) {
         this.fps = (this.frames * 1000) / (now - this.windowStart);
         this.frames = 0;
         this.windowStart = now;
+        // before the draw, a new level makes the canvas over and that empties it
         this.watchSpeed();
       }
+      for (const job of this.due.splice(0)) job();
+      // a long gap, like a hidden tab, only counts as a short one
+      this.draw(Math.min(0.1, Math.max(0, (now - this.last) / 1000)));
+      this.last = now;
     };
     this.raf = requestAnimationFrame(frame);
   }
