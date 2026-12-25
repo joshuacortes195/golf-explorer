@@ -4,6 +4,7 @@ import { setState, useGame } from '../game/store.ts';
 import { far, short, toPar } from '../game/words.ts';
 import { useEffect, useState } from 'react';
 import { Icon } from './icons.tsx';
+import { GreenCard, Yardages } from './Guide.tsx';
 import { HoleMap } from './HoleMap.tsx';
 
 // top of the screen: which hole, how long, and while playing the strokes and what's left. plus the small round buttons
@@ -11,6 +12,7 @@ export function HoleCard({ game }: { game: Game }) {
   const course = useGame((s) => s.course);
   const index = useGame((s) => s.hole);
   const playing = useGame((s) => s.screen === 'play');
+  const mode = useGame((s) => s.mode);
   const strokes = useGame((s) => s.strokes);
   const toPin = useGame((s) => Math.round(s.toPin * 10) / 10);
   const rise = useGame((s) => s.rise);
@@ -43,7 +45,9 @@ export function HoleCard({ game }: { game: Game }) {
             <div className="wide-only"><dt>Round</dt><dd>{toPar(total)}</dd></div>
           </dl>
         )}
-        <HoleMap game={game} />
+        {!playing && mode === 'orbit' && <Yardages game={game} />}
+        {!playing && mode === 'green' && <GreenCard />}
+        {(playing || mode === 'fly') && <HoleMap game={game} />}
       </div>
       <nav className="tools" aria-label="Tools">
         <button type="button" className="button icon" aria-label="Courses and start screen" onClick={() => game.menu()}><Icon name="home" /></button>

@@ -4,6 +4,7 @@ import { useGame } from './game/store.ts';
 import { listen } from './game/input.ts';
 import { Bag } from './panels/Bag.tsx';
 import { Dock } from './panels/Dock.tsx';
+import { Marks } from './panels/Guide.tsx';
 import { HoleCard } from './panels/HoleCard.tsx';
 import { Loading } from './panels/Loading.tsx';
 import { Menu } from './panels/Menu.tsx';
@@ -46,6 +47,7 @@ export function App() {
   return (
     <>
       <canvas ref={canvas} className="view" tabIndex={-1} aria-label="3D view of the golf course" />
+      {game && <Marks game={game} />}
       {game && <Tags game={game} />}
       {game && bag && <Bag game={game} />}
       {game && !bag && (screen === 'explore' || screen === 'play') && (

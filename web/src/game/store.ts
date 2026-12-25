@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import type { CourseEntry, CourseInfo } from '../course/format.ts';
+import type { CourseEntry, CourseInfo, XZ } from '../course/format.ts';
+import type { GreenAt, GreenRead, HazardAt } from '../course/guide.ts';
 import type { ModelInfo } from '../render/models.ts';
 
 export type Screen = 'loading' | 'menu' | 'explore' | 'play';
 export type Panel = 'data' | 'settings' | 'holes' | 'score' | null;
-export type Mode = 'fly' | 'orbit';
+// flyover, the yardage guide, and the green up close
+export type Mode = 'fly' | 'orbit' | 'green';
 
 // what the last shot did, shown in a small line over the dock
 export type Note = { title: string; detail: string; bad?: boolean } | null;
@@ -25,6 +27,11 @@ export type State = {
   flown: number;
   flying: boolean;
   panel: Panel;
+  // the guide: distances from the tee or from a tapped spot, how the green reads, and the slope where someone tapped it
+  guide: { green: GreenAt; hazards: HazardAt[] } | null;
+  moved: boolean;
+  read: GreenRead | null;
+  spot: { at: XZ; slope: number } | null;
   // the club viewer: which model it shows, or null when it's closed. specs are the modeled clubs' own numbers
   bag: string | null;
   specs: Record<string, ModelInfo | undefined>;
@@ -57,7 +64,7 @@ export type State = {
 
 let state: State = {
   screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
-  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, bag: null, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
+  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, guide: null, moved: false, read: null, spot: null, bag: null, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
   yards: true, stimp: 10, windMax: 4, puttLine: true, errorMap: false, hasError: false,
 };

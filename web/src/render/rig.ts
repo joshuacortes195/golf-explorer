@@ -166,6 +166,21 @@ export class Rig {
     this.distance = Math.max(150, this.line.length * (this.camera.aspect < 1 ? 1.05 : 0.95)) * zoom;
   }
 
+  // looks down on the green from the side you come in on
+  overGreen(green: readonly XZ[], from: XZ) {
+    this.view = 'orbit';
+    const xs = green.map((p) => p[0]), zs = green.map((p) => p[1]);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2;
+    const size = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+    const tall = this.camera.aspect < 1;
+    this.yaw = Math.atan2(from[0] - x, from[1] - z);
+    this.pitch = 0.98;
+    // on a phone the card sits on top, so it looks a bit past the green and the green ends up lower on the screen
+    const past = tall ? size * 0.34 : 0, fx = x - Math.sin(this.yaw) * past, fz = z - Math.cos(this.yaw) * past;
+    this.focus.set(fx, this.ground(x, z), fz);
+    this.distance = Math.max(24, size * (tall ? 1.75 : 1.45));
+  }
+
   // goes straight to where the view wants to be, no gliding
   snap() {
     this.plan(0);

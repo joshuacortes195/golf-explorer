@@ -87,7 +87,8 @@ function DataSheet({ game }: { game: Game }) {
         <li>{course?.far ? 'Past the edge of the course the hills, woods, towns and sea follow a rougher map. The single trees and houses out there are made up.' : 'Everything past the edge of the course is made up scenery.'}</li>
         <li>Flags get drawn up to three times too big and the ball bigger still, so you can find them from far away.</li>
         <li>The flight uses wind tunnel numbers for a golf ball. How the ball rolls in rough and sand is set by feel, and so is how much a shot can miss.</li>
-        <li>Don't read a real putt off this. There's one height every {course.height.cell} m, and small breaks slip between them.</li>
+        <li>Greens get measured from one height every {course.height.cell} m, and slopes across two metres. The big tilts are real, but small breaks slip between, so don't read a real putt off this.</li>
+        <li>Distances are straight lines on the map. Plays like adds a yard for every yard of climb and takes one off for a drop, and leaves out wind and temperature.</li>
       </ul>
       <h3>Credits</h3>
       {course.credits.length > 0 && <ul>{course.credits.map((c) => <li key={c}>{c}</li>)}</ul>}
@@ -125,7 +126,8 @@ function SettingsSheet({ game }: { game: Game }) {
         <div><dt>Space</dt><dd>hit, skip the shot, or pause the flyover</dd></div>
         <div><dt>C</dt><dd>look at the clubs</dd></div>
         <div><dt>V</dt><dd>look at the landing spot</dd></div>
-        <div><dt>F O P</dt><dd>flyover, look around, play</dd></div>
+        <div><dt>O G</dt><dd>distances, the green</dd></div>
+        <div><dt>F P</dt><dd>flyover, play</dd></div>
         <div><dt>B N</dt><dd>hole before, next hole</dd></div>
       </dl>
     </>

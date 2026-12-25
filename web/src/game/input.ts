@@ -38,7 +38,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
       // a full swipe across the screen turns by about the width of the view
       game.turn((dx / window.innerWidth) * (rig.putting ? 0.35 : 0.7) * Math.min(1.4, rig.camera.aspect));
       if (Math.abs(dy) > Math.abs(dx) * 0.6) game.setLift(rig.lift + dy / 260);
-    } else if (mode === 'orbit') {
+    } else if (mode !== 'fly') {
       if (fingers.size === 2) {
         const [a, b] = [...fingers.entries()].map(([id, p]) => (id === e.pointerId ? { x: e.clientX, y: e.clientY } : p));
         const [c, d] = [...fingers.values()];
@@ -63,7 +63,8 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     else if (screen === 'explore' && mode === 'fly') game.togglePlay();
     else if (screen === 'explore') {
       const p = game.stage.pick(e.clientX, e.clientY);
-      if (p) { rig.focus.copy(p); rig.distance = Math.max(30, rig.distance * 0.7); }
+      // in the guide a tap measures from there, on the green it reads the slope
+      if (p) { if (mode === 'green') game.readSpot(p.x, p.z); else game.measureFrom([p.x, p.z]); }
     }
   };
 
@@ -71,7 +72,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     e.preventDefault();
     const { screen, mode } = getState();
     if (screen === 'play') game.setLift(rig.lift + e.deltaY / 900);
-    else if (mode === 'orbit') zoom(Math.exp(e.deltaY * 0.0012));
+    else if (mode !== 'fly') zoom(Math.exp(e.deltaY * 0.0012));
   };
 
   const key = (e: KeyboardEvent) => {
@@ -90,6 +91,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     else if (k === 'b') game.nextHole(-1);
     else if (k === 'f') game.explore('fly');
     else if (k === 'o') game.explore('orbit');
+    else if (k === 'g') game.explore('green');
     else if (k === 'p') game.play();
     else if (k === 'c') game.openBag();
     else if (s.screen === 'play') {
@@ -104,7 +106,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
       else if (e.key === ' ' || e.key === 'Enter') { if (s.busy) game.skip(); else if (s.holed) game.nextHole(); else void game.hit(); }
       else used = false;
     } else if (s.mode === 'fly' && e.key === ' ') game.togglePlay();
-    else if (s.mode === 'orbit' && (arrows || k === '+' || k === '=' || k === '-')) held.add(k);
+    else if (s.mode !== 'fly' && (arrows || k === '+' || k === '=' || k === '-')) held.add(k);
     else used = false;
     if (used) e.preventDefault();
   };

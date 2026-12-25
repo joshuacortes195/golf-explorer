@@ -12,7 +12,7 @@ export type Place = {
   eye: [number, number, number, number, number] | null;
 };
 
-const VIEWS = { fly: 'fly', look: 'orbit', play: 'play' } as const;
+const VIEWS = { fly: 'fly', look: 'orbit', green: 'green', play: 'play' } as const;
 const inside = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // anyone can type anything in an address, so odd values get dropped and wild numbers pulled back in

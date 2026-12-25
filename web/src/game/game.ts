@@ -1,4 +1,5 @@
-import { listCourses, loadCourse, holeLength, type Course, type Hole } from '../course/format.ts';
+import { listCourses, loadCourse, holeLength, type Course, type Hole, type XZ } from '../course/format.ts';
+import { greenFrom, hazardsFrom, hazardsOf, middleOf, readGreen, slopeAt, type Hazard } from '../course/guide.ts';
 import { Land } from '../course/land.ts';
 import { practiceCourse } from '../course/practice.ts';
 import { fromLie, humanSwing, landingZone, powerFor, type LandingZone } from '../physics/aim.ts';
@@ -29,6 +30,8 @@ export class Game {
   private heading = 0;
   private zone: LandingZone | null = null;
   private stale = false;
+  // the bunkers and water of holes someone already looked at
+  private readonly hazards = new WeakMap<Hole, Hazard[]>();
   // bumped when a hole restarts, so a shot still in the air can't finish into the new one
   private round = 0;
   // when the distance to the pin was last shown, ten times a second is plenty while a ball flies
@@ -233,14 +236,40 @@ export class Game {
     this.stage.hideBall();
     rig.bottom = 0;
     setState({ screen: 'explore', mode, hole, busy: false, note: null, panel: null, holed: false, toPin: this.alongTo(h) });
+    this.measureFrom(null);
+    this.stage.showGreen(mode === 'green' ? h : null);
     if (mode === 'fly') {
       rig.fly();
       setState({ flying: rig.playing, flown: rig.flown });
+    } else if (mode === 'green') {
+      rig.overGreen(h.green, h.line.at(-2) ?? h.tee);
+      if (moved) rig.snap();
+      setState({ flying: false });
     } else {
       rig.overlook();
       if (moved) rig.snap();
       setState({ flying: false });
     }
+  }
+
+  // works out every distance from a spot, or from the tee with null
+  measureFrom(spot: XZ | null) {
+    const h = this.hole, land = this.land;
+    if (!h || !land || !this.course) return;
+    const from = spot ?? h.tee;
+    let all = this.hazards.get(h);
+    if (!all) this.hazards.set(h, all = hazardsOf(land, h, this.course.info.holes));
+    const { mode } = getState();
+    setState({
+      guide: { green: greenFrom(from, h, land), hazards: hazardsFrom(from, all, h) }, moved: !!spot, spot: null,
+      read: readGreen(land, h, h.line.at(-2) ?? h.tee), toPin: mode === 'fly' ? this.alongTo(h) : Math.hypot(h.pin[0] - from[0], h.pin[1] - from[1]),
+    });
+    this.stage.showFrom(mode === 'orbit' ? from : null, middleOf(h.green));
+  }
+
+  // how steep it is at a tapped spot
+  readSpot(x: number, z: number) {
+    if (this.land) setState({ spot: { at: [x, z], slope: slopeAt(this.land, x, z).slope } });
   }
 
   // stops or carries on the flyover, or starts it over from the end
@@ -263,6 +292,8 @@ export class Game {
     if (!h || !this.land) return;
     this.round++;
     this.stage.setHole(h);
+    this.stage.showGreen(null);
+    this.stage.showFrom(null);
     this.ball = [h.tee[0], this.land.height(...h.tee), h.tee[1]];
     const { windMax } = getState();
     setState({
@@ -449,6 +480,8 @@ export class Game {
   menu() {
     this.round++;
     this.stage.hideBall();
+    this.stage.showGreen(null);
+    this.stage.showFrom(null);
     this.stage.rig.overlook(1.25);
     this.stage.rig.snap();
     setState({ screen: 'menu', panel: null, mode: 'orbit', flying: false, busy: false, note: null });

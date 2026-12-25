@@ -34,9 +34,9 @@ export function Dock({ game }: { game: Game }) {
   );
 }
 
-const MODES: { id: Mode; label: string }[] = [{ id: 'fly', label: 'Flyover' }, { id: 'orbit', label: 'Look around' }];
+const MODES: { id: Mode; label: string }[] = [{ id: 'orbit', label: 'Distances' }, { id: 'green', label: 'Green' }, { id: 'fly', label: 'Flyover' }];
 
-// flyover and look around, plus getting to other holes
+// the guide's three views, plus getting to other holes. playing it is the extra
 function ExploreDock({ game }: { game: Game }) {
   const mode = useGame((s) => s.mode);
   const flying = useGame((s) => s.flying);
@@ -53,14 +53,14 @@ function ExploreDock({ game }: { game: Game }) {
           ))}
         </div>
         <button type="button" className="button icon" aria-label="Next hole" onClick={() => game.nextHole(1)}><Icon name="right" /></button>
-        <button type="button" className="button solid" onClick={() => game.play()}>Play</button>
       </div>
       {mode === 'fly' ? (
         <div className="row">
           <button type="button" className="button icon plain" aria-label={flying ? 'Pause' : 'Play the flyover'} onClick={() => game.togglePlay()}><Icon name={flying ? 'pause' : 'play'} /></button>
           <Slider label="Place in the flyover" value={flown} max={1} step={0.01} valueText={`${Math.round(flown * 100)} percent`} onChange={(v) => game.scrub(v)} className="grow" />
+          <button type="button" className="button" onClick={() => game.play()}>Play it</button>
         </div>
-      ) : <p className="quiet hint">Drag to turn, pinch or scroll to zoom. Tap the ground to go there.</p>}
+      ) : <div className="row between"><p className="quiet hint">{mode === 'green' ? 'Drag to turn it, pinch or scroll to zoom.' : 'Tap anywhere to measure from there. Drag to turn, pinch or scroll to zoom.'}</p><button type="button" className="button" onClick={() => game.play()}>Play it</button></div>}
     </div>
   );
 }

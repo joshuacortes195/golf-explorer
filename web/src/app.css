@@ -147,7 +147,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .note-spot { display: grid; justify-items: center; }
 .note { padding: 9px 16px; font-size: 14px; animation: rise 260ms var(--ease-out); }
 .note.bad strong { color: var(--flag); }
-.hint { text-align: center; padding: 8px 0 4px; }
+.hint { padding: 4px 0; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* flyover or look around, a pill slides behind the picked one */
@@ -261,3 +261,39 @@ a { color: inherit; text-underline-offset: 3px; }
   .menu .row .button:not(.icon) { padding-inline: 14px; }
 }
 @media (max-height: 520px) { .bag-card { gap: 8px; } .bag h2 { font-size: 34px; } .bag-card .bag-note { display: none; } }
+
+/* the guide's card under the hole number: big distances to the green, then the bunkers and water */
+.yardages { width: 268px; padding: 12px 16px 14px; background: var(--paper); border-radius: 14px; box-shadow: 0 1px 2px rgba(10, 20, 14, 0.18), 0 8px 28px rgba(10, 20, 14, 0.16); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-variant-numeric: tabular-nums; }
+.from { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
+.link { border: 0; background: none; padding: 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 560; color: var(--accent); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.fmb { display: grid; grid-template-columns: 1fr 1.25fr 1fr; align-items: end; text-align: center; }
+.fmb dt { font-size: 12px; color: var(--muted); }
+.fmb dd { font: 400 30px/1.05 var(--serif); }
+.fmb .mid dd { font-size: 46px; line-height: 0.95; }
+.yardages table { width: 100%; border-collapse: collapse; font-size: 14px; display: block; max-height: min(300px, 38vh); overflow-y: auto; }
+.yardages tbody, .yardages thead { display: table; width: 100%; table-layout: fixed; }
+.yardages tr > :first-child { width: 58%; text-align: left; font-weight: 400; }
+.yardages th, .yardages td { padding: 5px 0; text-align: right; }
+.yardages thead th { font-size: 12px; font-weight: 400; color: var(--muted); padding-bottom: 2px; }
+.yardages tbody tr { border-top: 1px solid var(--line); }
+.yardages i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: #d9b765; }
+.yardages i[data-kind='water'] { background: #3f7f9a; }
+/* labels over the bunkers, sand colored, and the water */
+.tag.bunker { background: #f0dfb4; color: #2b2412; }
+.tag.water { background: #2f6f8c; }
+.tag.slope { background: #17281f; }
+/* the green's card */
+.tilt { font: 400 21px/1.2 var(--serif); }
+.green-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.green-facts dt { color: var(--muted); }
+.slope-key { display: grid; gap: 4px; margin-top: 4px; }
+.slope-ramp { height: 10px; border-radius: 5px; }
+@media (max-width: 700px) {
+  .yardages { width: 206px; padding: 8px 12px 9px; gap: 3px; }
+  .fmb dd { font-size: 25px; } .fmb .mid dd { font-size: 38px; }
+  .yardages table { max-height: 26vh; font-size: 13px; }
+  .green-facts > div { font-size: 13px; padding: 2px 0; } .tilt { font-size: 18px; }
+  .yardages .quiet { font-size: 12px; }
+  /* the green needs the room more than the words do */
+  .slope-key + .quiet { display: none; }
+}

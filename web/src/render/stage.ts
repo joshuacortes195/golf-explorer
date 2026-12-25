@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import type { Course, Hole } from '../course/format.ts';
+import type { Course, Hole, XZ } from '../course/format.ts';
 import type { Land } from '../course/land.ts';
 import type { LandingZone } from '../physics/aim.ts';
 import type { PathPoint, Shot } from '../physics/shot.ts';
 import { buildSea, buildTown } from './around.ts';
 import { Grass } from './grass.ts';
+import { GreenView } from './green.ts';
 import type { Arrival } from '../game/arrival.ts';
 import { bakeMaps, type CourseMaps } from './maps.ts';
 import { ClubRig } from './club.ts';
@@ -41,6 +42,11 @@ export class Stage {
   fps = 0;
   // little labels that float over things in the scene, moved every frame without going through react
   private tags: Partial<Record<Tag, HTMLElement | null>> = {};
+  // the guide's labels, closest first. ones that would cover a closer one hide
+  private marks: { el: HTMLElement; at: THREE.Vector3; w: number }[] = [];
+  // the slope map on the green, and the ring where the distances are measured from
+  private readonly green = new GreenView();
+  private readonly here: THREE.Mesh;
   private readonly tagAt: Record<Tag, THREE.Vector3 | null> = { pin: null, land: null };
 
   private readonly renderer: THREE.WebGLRenderer;
@@ -132,7 +138,11 @@ export class Stage {
         fragmentShader: 'varying vec2 vP; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * (1.0 - smoothstep(0.2, 1.0, length(vP)))); }',
       }),
     );
-    this.scene.add(this.around, this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club.group, this.peg);
+    // a white ring on the ground at the spot you measure from. it's drawn over everything, so a tree can't hide it
+    this.here = new THREE.Mesh(new THREE.RingGeometry(0.62, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, toneMapped: false }));
+    this.here.renderOrder = 21;
+    this.here.visible = this.green.group.visible = false;
+    this.scene.add(this.here, this.green.group, this.around, this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club.group, this.peg);
     this.ball.visible = this.ballShadow.visible = this.peg.visible = false;
     void this.loadBall();
     window.addEventListener('resize', this.resize);
@@ -155,6 +165,7 @@ export class Stage {
     this.terrain?.dispose();
     this.trees?.dispose();
     this.maps?.dispose();
+    this.green.clear();
     if (this.terrain) this.scene.remove(this.terrain.mesh);
     if (this.trees) this.scene.remove(this.trees.group);
     this.land = land;
@@ -231,6 +242,7 @@ export class Stage {
 
   setHole(hole: Hole) {
     this.rig.setHole(hole);
+    this.marks = [];
     this.tagAt.pin = new THREE.Vector3(hole.pin[0], this.land!.height(...hole.pin) + 2.6, hole.pin[1]);
   }
 
@@ -261,6 +273,22 @@ export class Stage {
     await this.renderer.compileAsync(model.object, this.rig.camera, this.scene);
     // another club may have been picked in the meantime
     if (this.clubName === name) this.club.setModel(model);
+  }
+
+  // the slope map on this hole's green, or none
+  showGreen(hole: Hole | null) { if (this.land) this.green.show(this.land, hole, this.still); }
+
+  // the ring where you measure from, with a line over the ground to the flag
+  showFrom(from: XZ | null, to?: XZ) {
+    this.here.visible = !!from;
+    if (!from || !to || !this.land) { this.showLine(null); return; }
+    const { land } = this;
+    this.here.position.set(from[0], land.height(...from) + 0.05, from[1]);
+    const n = 160;
+    this.showLine(Array.from({ length: n + 1 }, (_, i) => {
+      const x = from[0] + ((to[0] - from[0]) * i) / n, z = from[1] + ((to[1] - from[1]) * i) / n;
+      return [x, land.height(x, z) + 0.3, z] as const;
+    }));
   }
 
   // the landing ellipse, painted on the ground
@@ -515,6 +543,9 @@ export class Stage {
     try { this.arrival?.step(performance.now()); } catch { this.arrival?.stop('broken'); }
   }
 
+  setMarks(list: { el: HTMLElement; at: XZ }[]) {
+    this.marks = list.map(({ el, at }) => ({ el, at: new THREE.Vector3(at[0], (this.land?.height(...at) ?? 0) + 0.6, at[1]), w: el.firstElementChild?.clientWidth ?? 80 }));
+  }
   setTags(pin: HTMLElement | null, land: HTMLElement | null) { this.tags = { pin, land }; }
 
   // how much of the screen the bottom panel hides, 0 to 1
@@ -530,6 +561,21 @@ export class Stage {
       const seen = !!p && p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98;
       el.style.opacity = seen ? '1' : '0';
       if (seen) el.style.transform = `translate(${((p.x + 1) / 2) * SCREEN.x}px, ${((1 - p.y) / 2) * SCREEN.y}px)`;
+    }
+    // the ring stays about the same size on the screen
+    if (this.here.visible) this.here.scale.setScalar(Math.max(0.5, this.rig.camera.position.distanceTo(this.here.position) * 0.011));
+    // the flag's own label goes first, the bunkers' make room for it
+    const kept: { x: number; y: number; w: number }[] = [];
+    const flag = this.tagAt.pin?.clone().project(this.rig.camera);
+    if (flag && flag.z < 1 && this.marks.length > 1) kept.push({ x: ((flag.x + 1) / 2) * SCREEN.x, y: ((1 - flag.y) / 2) * SCREEN.y, w: this.tags.pin?.firstElementChild?.clientWidth ?? 90 });
+    for (const { el, at, w } of this.marks) {
+      const p = at.clone().project(this.rig.camera);
+      const x = ((p.x + 1) / 2) * SCREEN.x, y = ((1 - p.y) / 2) * SCREEN.y;
+      const show = p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && !kept.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < 30);
+      el.style.opacity = show ? '1' : '0';
+      if (!show) continue;
+      kept.push({ x, y, w });
+      el.style.transform = `translate(${x}px, ${y}px)`;
     }
   }
 

@@ -22,10 +22,13 @@ export function Tags({ game }: { game: Game }) {
   }, [game]);
 
   const bag = useGame((s) => s.bag !== null);
-  const on = !bag && (screen === 'play' || screen === 'explore');
+  // in the guide it's the middle of the green, my pins are made up
+  const middle = useGame((s) => (s.screen === 'explore' && s.mode === 'orbit' && s.guide ? s.guide.green.middle : null));
+  const onGreen = useGame((s) => s.mode === 'green' && s.screen === 'explore');
+  const on = !bag && !onGreen && (screen === 'play' || screen === 'explore');
   return (
     <div className="tags" aria-hidden="true">
-      <div ref={pin} className="tag-at"><span className={`tag pin ${on && !onPutt ? '' : 'off'}`}>{flying ? 'Pin' : far(toPin, yards)}</span></div>
+      <div ref={pin} className="tag-at"><span className={`tag pin ${on && !onPutt ? '' : 'off'}`}>{flying ? 'Pin' : middle !== null ? `Green ${far(middle, yards)}` : far(toPin, yards)}</span></div>
       <div ref={land} className="tag-at"><span className={`tag carry ${on && screen === 'play' && !busy ? '' : 'off'}`}>{carry < 20 ? short(carry, yards) : far(carry, yards)} carry</span></div>
     </div>
   );
