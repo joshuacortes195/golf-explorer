@@ -54,6 +54,7 @@ export function GreenCard() {
   const read = useGame((s) => s.read);
   const yards = useGame((s) => s.yards);
   const spot = useGame((s) => s.spot);
+  const year = useGame((s) => (s.made ? null : s.course?.lidar.year));
   if (!read) return null;
   const size = (m: number) => `${count(m, yards)} ${yards ? 'yd' : 'm'}`;
   return (
@@ -65,6 +66,7 @@ export function GreenCard() {
         <div><dt>High to low</dt><dd>{short(read.drop, yards)}</dd></div>
         <div><dt>Size</dt><dd>{size(read.deep)} deep, {size(read.wide)} wide</dd></div>
       </dl>
+      {year && <p className="quiet">Measured in {year}. A green rebuilt since then won't match.</p>}
       <div className="slope-key">
         <span className="slope-ramp" style={{ background: `linear-gradient(90deg, ${SLOPE_STOPS.map(([s, c]) => `${c} ${(s / SLOPE_STOPS[SLOPE_STOPS.length - 1][0]) * 100}%`).join(', ')})` }} />
         <span className="ramp-ends"><span>flat</span><span>3%</span><span>6% or more</span></span>

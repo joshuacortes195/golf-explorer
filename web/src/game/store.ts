@@ -34,6 +34,8 @@ export type State = {
   spot: { at: XZ; slope: number } | null;
   // the club viewer: which model it shows, or null when it's closed. specs are the modeled clubs' own numbers
   bag: string | null;
+  // true while the workshop is open. it uses the same room as the club viewer, so bag is set too
+  shop: boolean;
   specs: Record<string, ModelInfo | undefined>;
   // the shot being set up
   club: number;
@@ -64,7 +66,7 @@ export type State = {
 
 let state: State = {
   screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
-  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, guide: null, moved: false, read: null, spot: null, bag: null, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
+  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, guide: null, moved: false, read: null, spot: null, bag: null, shop: false, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
   yards: true, stimp: 10, windMax: 4, puttLine: true, errorMap: false, hasError: false,
 };

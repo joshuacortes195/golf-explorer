@@ -124,7 +124,7 @@ function SettingsSheet({ game }: { game: Game }) {
         <div><dt>↑ ↓</dt><dd>power</dd></div>
         <div><dt>Q E</dt><dd>change club</dd></div>
         <div><dt>Space</dt><dd>hit, skip the shot, or pause the flyover</dd></div>
-        <div><dt>C</dt><dd>look at the clubs</dd></div>
+        <div><dt>C W</dt><dd>look at the clubs, build your own</dd></div>
         <div><dt>V</dt><dd>look at the landing spot</dd></div>
         <div><dt>O G</dt><dd>distances, the green</dd></div>
         <div><dt>F P</dt><dd>flyover, play</dd></div>

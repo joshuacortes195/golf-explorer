@@ -297,3 +297,43 @@ a { color: inherit; text-underline-offset: 3px; }
   /* the green needs the room more than the words do */
   .slope-key + .quiet { display: none; }
 }
+
+/* the workshop: kinds of club along the top left, the shelf on the right */
+.shop-kinds { position: absolute; top: max(14px, env(safe-area-inset-top)); left: var(--left); display: flex; gap: 6px; }
+.shop-kinds button, .choices button { min-height: 44px; padding: 0 15px; border-radius: 10px; border: 1px solid rgba(243, 239, 226, 0.24); background: transparent; color: inherit; font: inherit; font-weight: 560; cursor: pointer; white-space: nowrap; }
+.shop-kinds button[aria-pressed='true'], .choices button[aria-pressed='true'] { background: #f3efe2; color: var(--ink); border-color: transparent; }
+.shop-card { position: absolute; right: var(--right); top: max(70px, calc(env(safe-area-inset-top) + 62px)); bottom: var(--bottom); width: 400px; display: flex; flex-direction: column; gap: 14px; font-variant-numeric: tabular-nums; }
+.shop h2 { font-size: 38px; line-height: 1.05; }
+.shop-line { color: #c9d2c6; margin-top: -6px; }
+.shop .bag-facts { gap: 8px 12px; }
+.shop .bag-facts dd { font-size: 17px; }
+.shop .tabs { flex: none; background: rgba(243, 239, 226, 0.1); --ui-pill: #f3efe2; }
+.shop .tabs button { padding: 0 8px; }
+.shop .tabs button[aria-pressed='true'] { color: var(--ink); }
+.shelf { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding-right: 6px; scrollbar-color: rgba(243, 239, 226, 0.3) transparent; }
+.shelf ul { display: grid; gap: 6px; }
+.item { width: 100%; min-height: 54px; padding: 7px 14px; border-radius: 10px; border: 1px solid rgba(243, 239, 226, 0.18); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 12px; }
+.item strong { display: block; font-weight: 560; }
+.item small { display: block; font-size: 13px; color: #a9b8ad; }
+.item i { flex: none; width: 6px; height: 34px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(243, 239, 226, 0.3); }
+.item[aria-pressed='true'] { border-color: #f3efe2; background: rgba(243, 239, 226, 0.12); }
+@media (hover: hover) { .item:hover { background: rgba(243, 239, 226, 0.08); } }
+.kept { display: flex; gap: 6px; align-items: center; }
+.choices { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: start; }
+.choices > span { font-size: 13px; color: #a9b8ad; line-height: 44px; }
+.choices > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.choices button { min-width: 44px; padding: 0 11px; font-size: 14px; }
+.choices .swatch { padding: 0; width: 44px; display: grid; place-items: center; }
+.swatch i { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(243, 239, 226, 0.45); }
+.shop .shop-note { font-size: 13px; color: #a9b8ad; }
+.shop-foot { flex: none; }
+.shop-said { font-size: 14px; color: #c9d2c6; }
+@media (max-width: 700px) {
+  .shop-kinds { right: 62px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+  .shop-kinds button { padding: 0 8px; font-size: 13px; flex: 1 0 auto; }
+  /* its own dark ground, so the shaft never runs behind the words */
+  .shop-card { left: 0; right: 0; top: 40dvh; bottom: 0; width: auto; gap: 9px; padding: 14px 16px var(--bottom); background: #0b1510; border-top: 1px solid rgba(243, 239, 226, 0.14); border-radius: 18px 18px 0 0; }
+  .shop h2 { font-size: 27px; }
+  .shop-line { font-size: 13px; margin-top: -4px; }
+  .shop .bag-facts dd { font-size: 15px; } .shop .bag-facts { gap: 4px 12px; }
+}

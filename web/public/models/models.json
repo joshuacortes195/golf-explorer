@@ -196,6 +196,76 @@
     "bytes": 149184
   },
   {
+    "name": "shopDriverMax",
+    "file": "shopDriverMax.glb",
+    "loft": 10.5,
+    "lie": 60,
+    "length": 1.1557,
+    "faceCenter": [
+      0.0126,
+      -1.1405,
+      0.0322
+    ],
+    "triangles": 9098,
+    "bytes": 265004
+  },
+  {
+    "name": "shopDriverLow",
+    "file": "shopDriverLow.glb",
+    "loft": 10.5,
+    "lie": 60,
+    "length": 1.1557,
+    "faceCenter": [
+      0.0124,
+      -1.1388,
+      0.0313
+    ],
+    "triangles": 9106,
+    "bytes": 264152
+  },
+  {
+    "name": "shopIronBlade",
+    "file": "shopIronBlade.glb",
+    "loft": 33,
+    "lie": 62,
+    "length": 0.9398,
+    "faceCenter": [
+      -0.0056,
+      -0.9398,
+      0.0412
+    ],
+    "triangles": 7246,
+    "bytes": 176608
+  },
+  {
+    "name": "shopIronWide",
+    "file": "shopIronWide.glb",
+    "loft": 29,
+    "lie": 62,
+    "length": 0.9398,
+    "faceCenter": [
+      -0.0071,
+      -0.9398,
+      0.0417
+    ],
+    "triangles": 7656,
+    "bytes": 185048
+  },
+  {
+    "name": "shopIronGraphite",
+    "file": "shopIronGraphite.glb",
+    "loft": 30.5,
+    "lie": 62,
+    "length": 0.9398,
+    "faceCenter": [
+      -0.0057,
+      -0.9405,
+      0.0417
+    ],
+    "triangles": 7354,
+    "bytes": 183860
+  },
+  {
     "name": "ball",
     "file": "ball.glb",
     "loft": null,

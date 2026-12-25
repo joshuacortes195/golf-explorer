@@ -213,7 +213,7 @@ export class Game {
   private prepare(course: Course) {
     const jobs: (() => unknown)[] = [
       () => this.stage.readyStudio('driver'),
-      ...Object.values(getState().specs).filter((m) => m?.lie != null).map((m) => () => this.stage.readyClub(m!.name)),
+      ...Object.values(getState().specs).filter((m) => m?.lie != null && !m.name.startsWith('shop')).map((m) => () => this.stage.readyClub(m!.name)),
       ...course.info.holes.toReversed().map((h) => () => { if (getState().screen === 'menu' && this.course === course) this.stage.setHole(h); }),
     ];
     const next = async () => {
@@ -497,9 +497,15 @@ export class Game {
     this.stage.openStudio(bag);
     setState({ bag, panel: null });
   }
+  // the workshop, where you put your own clubs together
+  openShop() {
+    if (getState().busy) return;
+    this.stage.openStudio('shop');
+    setState({ bag: 'shop', shop: true, panel: null });
+  }
   closeBag() {
     this.stage.openStudio(null);
-    setState({ bag: null });
+    setState({ bag: null, shop: false });
   }
   // picks the club on show for the next shot
   takeClub(id: string) {

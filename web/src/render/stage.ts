@@ -16,6 +16,7 @@ import { Rig } from './rig.ts';
 import { SUN, noiseTexture, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
 import { Studio } from './studio.ts';
+import type { Look } from './custom.ts';
 import { wave } from './flag.ts';
 import { Terrain, groundY } from './terrain.ts';
 import { Trees } from './trees.ts';
@@ -344,6 +345,13 @@ export class Stage {
     await this.beforeFrame(() => { if (!this.inStudio) this.hiddenPixel(studio.scene, studio.camera); });
   }
 
+  // shows a club from the workshop
+  async showBuild(look: Look) {
+    this.studio ??= new Studio(this.renderer);
+    this.studio.still = this.still;
+    await this.studio.build(look);
+  }
+
   // builds one club's shaders for the course, so changing clubs doesn't freeze a frame
   async readyClub(name: string) {
     const { object } = await loadModel(name);
@@ -380,9 +388,8 @@ export class Stage {
   // opens the club viewer on one club, or closes it with null. it's a light scene, so it gets drawn at full sharpness
   openStudio(name: string | null) {
     const on = !!name;
-    if (name) {
-      void this.readyStudio(name);
-    }
+    // the workshop puts its own club in there
+    if (name && name !== 'shop') void this.readyStudio(name);
     if (on === this.inStudio) return;
     this.inStudio = on;
     // making the canvas over again costs a frame or two, so the bag opens as it is and sharpens a moment later

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { loadModel } from './models.ts';
+import { customClub, dropPaint, type Look } from './custom.ts';
+import { loadModel, type Model } from './models.ts';
 
 // the photo studio for the clubs: a dark green room, three soft lamps, one club at a time turning slowly. the lamps only exist
 // as a tiny baked picture that the metal reflects
@@ -47,6 +48,10 @@ export class Studio {
   private headY = 0;
   private idle = 0;
   private wanted = '';
+  // where the end of the grip is, and how far the view has slid up to it, 0 to 1
+  private readonly hands = new THREE.Vector3();
+  private gripped = 0;
+  private wantGrip = 0;
   still = false;
 
   private readonly renderer: THREE.WebGLRenderer;
@@ -96,7 +101,24 @@ export class Studio {
     // the last club stays on show until this one's shaders are built
     await this.renderer.compileAsync(model.object, this.camera, this.scene);
     if (this.wanted !== name) return;
+    this.place(name, model);
+  }
+
+  // swaps in a club from the workshop. it keeps the turn and zoom you have, so you see just the part that changed
+  async build(look: Look) {
+    const key = JSON.stringify(look), first = !this.wanted.startsWith('{');
+    this.wanted = key;
+    const model = await customClub(look);
+    if (this.wanted !== key) return;
+    await this.renderer.compileAsync(model.object, this.camera, this.scene);
+    if (this.wanted !== key) { dropPaint(model.object); return; }
+    this.place('build', model, !first);
+  }
+
+  // stands a club in the middle of the room
+  private place(name: string, model: Model, keep = false) {
     const object = model.object.clone();
+    dropPaint(this.spin);
     this.spin.clear();
     const box = new THREE.Box3();
     object.updateMatrixWorld(true);
@@ -120,13 +142,19 @@ export class Studio {
     this.head = Math.max(size.x, size.y, size.z);
     this.length = isBall ? 0 : model.info.length;
     this.headY = size.y;
+    // the hands are a bit in from the end, in the same tilted space the club stands in
+    this.hands.copy(middle).negate();
+    this.hands.y -= 0.13;
+    if (!isBall) this.hands.applyAxisAngle(new THREE.Vector3(1, 0, 0), holder.rotation.x);
+    this.shade.position.y = -size.y * 0.72 - 0.012;
+    this.shade.scale.set(this.head * 1.5, 1, this.head * 1.5);
+    if (keep) return;
+    this.wantGrip = this.gripped = 0;
     this.wantSpan = this.head * 2.1;
     this.span = this.wantSpan * (this.still ? 1 : 1.25);
     this.yaw = isBall ? 0 : -0.95;
     this.pitch = 0.2;
     this.idle = 0;
-    this.shade.position.y = -size.y * 0.72 - 0.012;
-    this.shade.scale.set(this.head * 1.5, 1, this.head * 1.5);
   }
 
   drag(dx: number, dy: number) {
@@ -139,7 +167,13 @@ export class Studio {
     this.idle = 0;
   }
   // the whole club or just the head
-  setWhole(on: boolean) { this.wantSpan = on ? this.length * 1.22 : this.head * 2.1; }
+  setWhole(on: boolean) { this.lookAt(on ? 'whole' : 'head'); }
+  // glides to the part someone is changing
+  lookAt(part: 'head' | 'whole' | 'grip') {
+    this.wantSpan = part === 'whole' ? this.length * 1.22 : part === 'grip' ? 0.36 : this.head * 2.1;
+    this.wantGrip = part === 'grip' ? 1 : 0;
+    this.idle = 0;
+  }
 
   // room taken by the panel, right side or bottom, as shares of the screen
   setCovered(right: number, bottom: number) { this.shift = [right, bottom]; }
@@ -160,8 +194,11 @@ export class Studio {
     // zooming out slides the view from the head up to the middle of the shaft
     const out = this.length ? Math.min(1, Math.max(0, (this.span - this.head * 2.1) / (this.length * 1.22 - this.head * 2.1))) : 0;
     const y = this.headY * 0.1 + out * this.length * 0.42;
-    camera.position.set(0, y + Math.sin(this.pitch) * d, Math.cos(this.pitch) * d);
-    camera.lookAt(0, y, 0);
+    this.gripped += (this.wantGrip - this.gripped) * k;
+    // up at the grip the view follows it round, the club leans so its end isn't over the middle
+    const aim = this.hands.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).lerp(new THREE.Vector3(0, y, 0), 1 - this.gripped);
+    camera.position.set(aim.x, aim.y + Math.sin(this.pitch) * d, aim.z + Math.cos(this.pitch) * d);
+    camera.lookAt(aim);
     camera.near = d * 0.05;
     camera.far = d * 6 + 3;
     camera.aspect = aspect;

@@ -40,6 +40,22 @@ CLUBS = {
                     sole=26, topline=4.6, offset=3.2, bounce=12, back="muscle", shaft="steel"),
 
     "putter": dict(kind="putter", length=34.0, loft=3.5, lie=70, shaft="steel"),
+
+    # extra shapes for the workshop on the website. they show the type of head, they aren't copies of anyone's club
+    # a big stretched out driver, and a small tall one
+    "shopDriverMax": dict(kind="wood", length=45.5, loft=10.5, lie=60,
+                          width=122, depth=114, height=59, face_width=102, face_height=54,
+                          progression=18, bulge=305, roll=305, shaft="graphite", look="driver"),
+    "shopDriverLow": dict(kind="wood", length=45.5, loft=10.5, lie=60,
+                          width=115, depth=102, height=62.5, face_width=98, face_height=56,
+                          progression=18, bulge=305, roll=305, shaft="graphite", look="driver"),
+    # a thin blade, a chunky easy one, and the middle one again on a graphite shaft
+    "shopIronBlade": dict(kind="iron", length=37.0, loft=33, lie=62, blade=75.5, heel=28.5, toe=52,
+                          sole=17.5, topline=4.4, offset=2.0, bounce=5, back="muscle", shaft="steel"),
+    "shopIronWide": dict(kind="iron", length=37.0, loft=29, lie=62, blade=80.5, heel=29.5, toe=54.5,
+                         sole=23.5, topline=7.2, offset=4.6, bounce=5, back="cavity", shaft="steel"),
+    "shopIronGraphite": dict(kind="iron", length=37.0, loft=30.5, lie=62, blade=77.5, heel=29, toe=53,
+                             sole=19.5, topline=5.6, offset=2.8, bounce=4, back="cavity", shaft="graphite"),
 }
 
 # hosel and grip sizes shared by the clubs

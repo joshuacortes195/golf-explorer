@@ -94,6 +94,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     else if (k === 'g') game.explore('green');
     else if (k === 'p') game.play();
     else if (k === 'c') game.openBag();
+    else if (k === 'w') game.openShop();
     else if (s.screen === 'play') {
       const putt = rig.putting;
       if (e.key === 'ArrowLeft') game.turn(e.shiftKey ? -0.002 : putt ? -0.005 : -0.015);

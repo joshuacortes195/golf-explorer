@@ -1,0 +1,59 @@
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { readBuild, partsOf, shaftsOf, specsOf, startBuild } from '../src/shop/build.ts';
+import { GRIPS, HEADS, KINDS, SHAFTS } from '../src/shop/catalog.ts';
+
+describe('the shelves', () => {
+  it('have a head and a shaft for every kind of club, and no id twice', () => {
+    for (const { id } of KINDS) {
+      expect(HEADS.some((h) => h.kind === id), id).toBe(true);
+      expect(shaftsOf(id).length, id).toBeGreaterThan(2);
+    }
+    const ids = [...HEADS, ...SHAFTS, ...GRIPS].map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('only hold numbers a real club could have, each with the page it came from', () => {
+    for (const h of HEADS) {
+      expect(h.from).toMatch(/^https:/);
+      expect(existsSync(new URL(`../public/models/${h.model}.glb`, import.meta.url)), h.model).toBe(true);
+      for (const o of h.options) {
+        expect(o.length, h.id).toBeGreaterThan(34);
+        expect(o.length, h.id).toBeLessThanOrEqual(46);
+        expect(o.loft, h.id).toBeGreaterThan(7);
+        if (o.lie !== undefined) expect(Math.abs(o.lie - 60), h.id).toBeLessThan(5);
+        if (o.cc) expect(o.cc, h.id).toBeLessThanOrEqual(460);
+      }
+      // through a set the loft goes up and the club never gets longer, a heavenwood is the odd one out
+      const set = h.options.filter((o) => o.name !== 'Heavenwood');
+      for (let i = 1; i < set.length; i++) { expect(set[i].loft).toBeGreaterThan(set[i - 1].loft); expect(set[i].length).toBeLessThanOrEqual(set[i - 1].length); }
+    }
+    for (const s of SHAFTS) for (const x of s.flexes) { expect(x.grams, s.id).toBeGreaterThan(35); expect(x.grams, s.id).toBeLessThan(135); }
+  });
+});
+
+describe('putting a club together', () => {
+  it('starts on a 7 iron and adds up what it weighs', () => {
+    expect(specsOf(startBuild('iron')).option.name).toBe('7');
+    const d = specsOf(startBuild('driver'));
+    expect(d.name).toBe('PING G440 MAX 10.5°');
+    expect(d.total).toBeCloseTo(203 + d.flex.grams + 49.5, 6);
+  });
+  it('leaves the total out when nobody says what the head weighs', () => {
+    const b = startBuild('driver', HEADS.find((h) => h.id === 'callaway-elyte'));
+    expect(specsOf(b).total).toBe(null);
+  });
+  it('bends the lie on irons but not on a driver', () => {
+    expect(specsOf({ ...startBuild('iron'), upright: 2 }).lie).toBe(64);
+    expect(specsOf({ ...startBuild('driver'), upright: 2 }).lie).toBe(58.5);
+  });
+  it('reads saved clubs back and survives broken ones', () => {
+    const b = { ...startBuild('wedge'), longer: 0.5 };
+    expect(readBuild(JSON.parse(JSON.stringify(b)))).toEqual(b);
+    expect(readBuild({ head: 'nope' })).toBe(null);
+    expect(readBuild(null)).toBe(null);
+    const odd = readBuild({ head: 'ping-g440-max', option: 99, shaft: 'dg', flex: -4, grip: 7, longer: 1e9 })!;
+    expect(odd.longer).toBe(1);
+    // a driver never ends up on an iron's shaft
+    expect(partsOf(odd).shaft.kinds).toContain('driver');
+  });
+});

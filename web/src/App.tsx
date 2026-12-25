@@ -8,6 +8,7 @@ import { Marks } from './panels/Guide.tsx';
 import { HoleCard } from './panels/HoleCard.tsx';
 import { Loading } from './panels/Loading.tsx';
 import { Menu } from './panels/Menu.tsx';
+import { Shop } from './panels/Shop.tsx';
 import { Sheets } from './panels/Sheets.tsx';
 import { Tags } from './panels/Tags.tsx';
 import { prefersReducedMotion } from './ui/index.ts';
@@ -24,6 +25,7 @@ export function App() {
   const [works] = useState(hasWebGL2);
   const screen = useGame((s) => s.screen);
   const bag = useGame((s) => s.bag !== null);
+  const shop = useGame((s) => s.shop);
   const high = useGame((s) => s.arriving === 'high');
 
   // starts the 3d side once the canvas is on the page
@@ -49,7 +51,7 @@ export function App() {
       <canvas ref={canvas} className="view" tabIndex={-1} aria-label="3D view of the golf course" />
       {game && <Marks game={game} />}
       {game && <Tags game={game} />}
-      {game && bag && <Bag game={game} />}
+      {game && bag && (shop ? <Shop game={game} /> : <Bag game={game} />)}
       {game && !bag && (screen === 'explore' || screen === 'play') && (
         <>
           <HoleCard game={game} />
