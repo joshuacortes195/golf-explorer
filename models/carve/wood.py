@@ -268,5 +268,90 @@ def qi4d(out):
     w.finish("qi4d", field, look, out)
 
 
+def gts3(out):
+    w = Wood(width=120, depth=114, tall=64, loft=10, lie=58.5, seam=(28, 27))
+    s, D = w.sheet, w.depth
+    c = 1.5
+    # a raised spine that opens toward the tail, and a flat plate across the front with the weight track in it
+    spine = s.outline(np.array([(c - 9, 30), (c + 9, 30), (c + 27, D + 6), (c - 27, D + 6)]))
+    wings = [s.outline(np.array([(c + sx * 17, 36), (c + sx * 30, 40), (c + sx * 52, D + 6), (c + sx * 35, D + 6)])) for sx in (1, -1)]
+    plate = s.outline(rounded([(-31, 11), (33, 11), (36, 15), (30, 30), (12, 34.5), (-9, 34.5), (-27, 30), (-34, 15)], 2.0))
+    track = s.outline(rounded([(-25, 14), (27, 14), (27, 24.5), (-25, 24.5)], 2.5))
+    badge = s.outline(np.array([(c - 9.6, 56), (c + 8.4, 56), (c + 9.6, 50.5), (c - 8.4, 50.5)]))
+    tail = s.outline(rounded([(c - 10, D - 9), (c + 10, D - 9), (c + 13, D + 6), (c - 13, D + 6)], 1.5))
+    bolt = ((13.5, 19.2), 4.6)
+
+    def dip(x, z):
+        h = -1.5 * ramp(0.6, -4.0, s.read(spine, x, z)) * ramp(28, 44, z)
+        for g in wings:
+            h = h + 1.3 * ramp(0.5, -5.5, s.read(g, x, z))
+        h = h + 0.7 * ramp(0.3, -1.3, s.read(plate, x, z)) + 0.8 * ramp(0.2, -1.0, s.read(track, x, z))
+        d = np.hypot(x - bolt[0][0], z - bolt[0][1])
+        return (h - 0.5 * ramp(bolt[1] + 0.6, bolt[1] + 0.1, d)).astype(np.float32)
+    field = w.carve(dip=dip, seam_round=2.4)
+    art = lambda: Art((-66, -14), (66, 120), 16)
+    name = art().words("GTS", (c + 2.6, 53.2), 3.1, "Futura.ttc", turn=180, index=2, wide=1.4, slant=0.12)
+    three = art().words("3", (c - 6.6, 53.2), 3.1, "Futura.ttc", turn=180, index=2, wide=1.4, slant=0.12)
+    faint = art().words("TITLEIST DESIGN", (c, 36.6), 1.6, "Arial.ttf", turn=180, track=0.35, wide=1.2).words("H", (-2, 21.5), 1.3, "Arial.ttf", turn=180).words("N", (-10, 21.5), 1.3, "Arial.ttf", turn=180).words("T", (-18, 21.5), 1.3, "Arial.ttf", turn=180)
+    loft = art().words("10.0", (-44, 24), 3.0, "Futura.ttc", turn=235, wide=1.3)
+    top_mark = art().words("GTS", (2, 5.5), 1.5, "Futura.ttc", turn=180, index=2, wide=1.5, slant=0.12)
+    N, T, F, L, M = (a.sheet(0.02) for a in (name, three, faint, loft, top_mark))
+    pale = (0.62, 0.61, 0.58)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK * 0.75, 0.07, 0.0)
+        face = (z - w.face(x, y) < 1.1) & ~w.neck(p, 2.2)
+        above = y > w.seam_at(z) + 0.4
+        under = ~above & ~face
+        top = above & ~face & ~w.neck(p)
+        w.over(paint, top_mark.read(M, x, z) * top * (z < 12), (0.34, 0.34, 0.34), rough=0.3, metal=0.6)
+        w.over(paint, np.clip(-s.read(plate, x, z) / 0.2, 0, 1) * under, (0.016, 0.016, 0.017), rough=0.32)
+        w.over(paint, np.clip(-s.read(track, x, z) / 0.2, 0, 1) * under, (0.010, 0.010, 0.011), rough=0.45)
+        w.over(paint, np.clip(-s.read(tail, x, z) / 0.2, 0, 1) * under, (0.55, 0.55, 0.54), rough=0.24, metal=1)
+        # the badge: a pale frame, silver letters and a red number
+        b = s.read(badge, x, z)
+        w.over(paint, np.clip(-b / 0.15, 0, 1) * under, (0.55, 0.55, 0.54), rough=0.25, metal=0.9, height=0.12)
+        w.over(paint, np.clip((-b - 0.45) / 0.12, 0, 1) * under * (x > c - 4.2), (0.03, 0.03, 0.032), rough=0.3)
+        w.over(paint, np.clip((-b - 0.45) / 0.12, 0, 1) * under * (x <= c - 4.2), (0.46, 0.012, 0.016), rough=0.3)
+        w.over(paint, name.read(N, x, z) * under, (0.75, 0.75, 0.74), rough=0.2, metal=0.9)
+        w.over(paint, three.read(T, x, z) * under, (0.85, 0.84, 0.82), rough=0.3)
+        line = (np.abs(x - c) < 0.32) & (z > 59) & (z < 80) & under
+        w.over(paint, line * 1.0, pale, rough=0.3, metal=0.6)
+        w.over(paint, faint.read(F, x, z) * under, (0.16, 0.16, 0.165), rough=0.3, metal=0.4)
+        w.over(paint, loft.read(L, x, z) * under, pale, rough=0.35)
+        # the spots the weight can go to, one of them red
+        for i, at in enumerate((5.0, -2.5, -10.0, -17.5)):
+            hole = (np.abs(x - at) < 1.0) & (np.abs(z - 18.2) < 1.0) & under
+            w.over(paint, hole * 1.0, (0.36, 0.010, 0.014) if i == 0 else (0.002, 0.002, 0.002), rough=0.6, height=-0.2)
+        near = under & (np.hypot(x - bolt[0][0], z - bolt[0][1]) < bolt[1] + 1)
+        part = {k: v[near] for k, v in paint.items()}
+        screw(w, part, x[near], z[near], *bolt, face=(0.03, 0.03, 0.031), text=False)
+        for k in paint:
+            paint[k][near] = part[k]
+
+        # face: brushed gunmetal in the middle, two tall pale lines that lean in, three ticks outside each
+        f = y - 32
+        w.over(paint, face * 1.0, (0.030, 0.029, 0.028), rough=0.36, metal=0.6)
+        half = 24.0 - 0.09 * f
+        mid = np.clip((half - np.abs(x)) / 0.2, 0, 1) * face
+        w.over(paint, mid, (0.042, 0.041, 0.040), rough=0.34 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.8)
+        paint["height"] += 0.001 * grain.read(x, y, 8.0, 0.16) * mid
+        inside = (f > -23) & (f < 25) & face
+        w.over(paint, np.clip(1 - np.abs(np.abs(x) - half) / 0.45, 0, 1) * inside * 1.6, pale, rough=0.5, metal=0, height=-0.06)
+        for q in (-1, 0, 1):
+            far = np.abs(x) - half
+            reach = 13.5 - 3.0 * (q == 1) - 5.0 * (q == -1)
+            tick = np.clip((0.75 * (1 - far / (reach + 3)) - np.abs(f - 1 - q * 10.5)) / 0.12, 0, 1) * (far > 0) * (far < reach) * face
+            w.over(paint, tick, pale, rough=0.5, metal=0, height=-0.06)
+        return paint
+
+    w.finish("gts3", field, look, out)
+
+
+HEADS = {"qi4d": qi4d, "gts3": gts3}
+
 if __name__ == "__main__":
-    qi4d(sys.argv[1])
+    # a folder, then the names to carve. all of them without any
+    for name in sys.argv[2:] or HEADS:
+        HEADS[name](sys.argv[1])

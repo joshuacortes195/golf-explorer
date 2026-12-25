@@ -24,7 +24,7 @@ export function partsOf(b: Build): Parts {
 
 // a sensible first club of a kind: the 7 iron or the middle loft, a stiff shaft, a standard grip
 export function startBuild(kind: Kind, head = headsOf(kind)[0], from?: Build): Build {
-  const seven = head.options.findIndex((o) => o.name === '7' || o.name === '56°' || o.name === '10.5°');
+  const seven = head.options.findIndex((o) => o.name === '7' || o.name === '56°' || o.name === '10.5°' || o.name === '10°');
   const shaft = (from && shaftsOf(kind).find((s) => s.id === from.shaft)) ?? shaftsOf(kind)[0];
   const stiff = shaft.flexes.findIndex((x) => /^s/i.test(x.name) && !/soft/i.test(x.name));
   return {

@@ -180,6 +180,64 @@ def t100(out):
     k.finish("t100", field, look, out)
 
 
+def sm11(out):
+    k = Iron(blade=76, heel=31, toe=63, sole=22, top=3.6, loft=54, lie=64, offset=1.0, bounce=10, camber=1.6, wedge=True, step=0.36)
+    e, t = k.heel_x, k.tip
+    # where the thick lower part steps down to the flat blade, a soft arch from heel to toe
+    step = lambda x: 25.0 + 0.10 * (x - e) - 0.0016 * (x - (e + 40)) ** 2
+
+    def back(x, y):
+        s0 = step(x)
+        blade = 5.3 - 0.034 * (y - 20)
+        thick = 15.5 - 0.27 * (y - 8)
+        thick = blade + np.maximum(thick - blade, 0) * ramp(s0 + 2.4, s0 - 2.6, y)
+        return thick - 3.0 * ramp(e + 22, e - 8, x)
+
+    field, _ = k.carve(back, round_front=1.5, round_back=2.2, melt=15.0)
+    bar = k.sheet
+    turn = 176
+    mid = np.array([e + 44, 35.4])
+    a = math.radians(turn - 180)
+    spin = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+    place = lambda pts: np.asarray(pts, float) @ spin.T + mid
+    outer = bar.outline(place([(-25, 2.0), (21, 2.0), (25, -2.0), (-21, -2.0)]))
+    inner = bar.outline(place([(-17.5, 1.25), (16, 1.25), (18.5, -1.25), (-15, -1.25)]))
+    art = lambda: Art((e - 5, 0), (t + 5, 66), 26)
+    words = art().words("VOKEY DESIGN", mid, 1.45, "Arial.ttf", turn=turn, wide=1.5, track=0.28)
+    title = art().words("SM11", (e + 42, 18.0), 3.4, "Futura.ttc", turn=180, wide=1.4, index=2, track=0.08)
+    under = Art((e, -2), (t, 34), 26).words("54", (t - 13, 10.5), 4.6, "Futura.ttc", turn=180, slant=0.12).words("10S", (t - 14, 16.5), 2.7, "Futura.ttc", turn=180, slant=0.12)
+    w, h, u = words.sheet(0.02), title.sheet(0.02), under.sheet(0.02)
+    ink = (0.012, 0.012, 0.013)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, grooves=17, low=5.6, pitch=3.15, sand=(e + 4, e + 56), rough=0.30)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        q = np.clip(-bar.read(outer, x, y) / 0.12, 0, 1) * rear
+        paint["rough"] += (0.12 - paint["rough"]) * q
+        paint["color"] += (BRIGHT * 1.08 - paint["color"]) * q[:, None]
+        paint["height"] += 0.10 * q
+        k.engrave(paint, np.clip(-bar.read(inner, x, y) / 0.12, 0, 1) * rear, ink, depth=0.08)
+        words_ink = words.read(w, x, y) * rear
+        paint["color"] += (np.array([0.62, 0.62, 0.61]) - paint["color"]) * words_ink[:, None]
+        k.engrave(paint, title.read(h, x, y) * rear, ink)
+        k.engrave(paint, under.read(u, x, z) * (n[:, 1] < -0.35), ink)
+        # machined rings under the collar
+        for at in (52.5, 57.0):
+            ring = np.clip(1 - np.abs(d - at) / 0.32, 0, 1) * (np.abs(d - at) < 0.32)
+            paint["height"] -= 0.14 * ring
+            paint["color"] *= (1 - 0.55 * ring)[:, None]
+        bright = (d > 52.8) & (d < 56.7) & (y > 30) & (x < e)
+        paint["rough"] = np.where(bright, 0.10, paint["rough"])
+        return paint
+
+    k.finish("sm11", field, look, out)
+
+
+HEADS = {"t100": t100, "sm11": sm11}
+
 if __name__ == "__main__":
     import sys
-    t100(sys.argv[1])
+    # a folder, then the names to carve. all of them without any
+    for name in sys.argv[2:] or HEADS:
+        HEADS[name](sys.argv[1])

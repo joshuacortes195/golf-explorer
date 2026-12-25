@@ -39,6 +39,8 @@ const row = (list: [string, number, number, number, string?][]): Option[] => lis
 export const HEADS: readonly Head[] = [
   { id: 'tm-qi4d', kind: 'driver', brand: 'TaylorMade', name: 'Qi4D', type: 'All round, four weights to move', model: 'driver', carved: 'qi4d', usual: true, lies: '56° to 60°', adjusts: '4° sleeve', shop: true, from: 'https://www.tgw.com/p/taylormade-qi4d-driver/-/YT0xMDEzMzQx',
     options: lofts([8, 9, 10.5, 12], { length: 45.75, cc: 460 }) },
+  { id: 'titleist-gts3', kind: 'driver', brand: 'Titleist', name: 'GTS3', type: 'Compact, with a sliding front weight', model: 'shopDriverLow', carved: 'gts3', usual: true, adjusts: '8 g front track, 5 g back', from: 'https://mediacenter.titleist.com/en-US/265314-titleist-introduces-new-gts-drivers/',
+    options: lofts([8, 9, 10, 11], { length: 45.5 }) },
   { id: 'ping-g440-max', kind: 'driver', brand: 'PING', name: 'G440 MAX', type: 'Big and forgiving', model: 'shopDriverMax', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}drivers/g440-max`,
     options: lofts([9, 10.5, 12], { lie: 58.5, length: 46, grams: 203, cc: 460, balance: 'D3' }) },
   { id: 'ping-g440-lst', kind: 'driver', brand: 'PING', name: 'G440 LST', type: 'Smaller, low spin', model: 'shopDriverLow', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}drivers/g440-lst`,
@@ -83,6 +85,8 @@ export const HEADS: readonly Head[] = [
   { id: 'callaway-elyte-ir', kind: 'iron', brand: 'Callaway', name: 'Elyte', type: 'Chunky and easy to hit', model: 'shopIronWide', from: `${CW}iron-sets/irons-2025-elyte.html`,
     options: row([['4', 39.125, 19, 60.625], ['5', 38.5, 22, 61.25], ['6', 37.875, 25, 61.875], ['7', 37.25, 29, 62.5], ['8', 36.625, 33, 63.125], ['9', 36, 37, 63.75], ['PW', 35.75, 42, 64], ['AW', 35.5, 47, 64], ['GW', 35.5, 51, 64], ['SW', 35.5, 55, 64]]) },
 
+  { id: 'vokey-sm11', kind: 'wedge', brand: 'Titleist', name: 'Vokey SM11', type: 'Six grinds: F, S, M, D, K, T', model: 'wedge56', carved: 'sm11', usual: true, from: 'https://mediacenter.titleist.com/en-US/259072-titleist-introduces-new-vokey-design-sm11-wedges/',
+    options: lofts([44, 46, 48, 50, 52, 54, 56, 58, 60], { length: 35.25 }) },
   { id: 'ping-s259', kind: 'wedge', brand: 'PING', name: 's259', type: 'Six grinds to pick from', model: 'wedge56', from: `${PING}wedges/s259`,
     options: ([[46, 35.5, 64, 'D2', 'S 12°'], [48, 35.5, 64, 'D2', 'S 12°'], [50, 35.5, 64, 'D2', 'S 12°, W 14°'], [52, 35.5, 64, 'D2', 'S 12°, W 14°'], [54, 35.25, 64.3, 'D3', 'H 10°, S 12°, W 14°'], [56, 35.25, 64.3, 'D3', 'H 10°, S 12°, W 14°'],
       [58, 35, 64.5, 'D4', 'T 6°, B E H 8°, S 10°, W 14°'], [60, 35, 64.5, 'D4', 'T 6°, B E H 8°, S 10°, W 14°'], [62, 35, 64.5, 'D4', 'T 6°']] as const)

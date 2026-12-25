@@ -173,7 +173,7 @@ function Heads({ kind, build, change, set }: Shelf & { kind: Kind; set: (b: Buil
             set({ ...startBuild(kind, h, build), ...(same >= 0 && { option: same }) });
           }} />
       ))}</ul>
-      <p className="shop-note">Numbers are from <a href={head.from} target="_blank" rel="noreferrer">{head.shop ? 'a shop that sells it' : `${head.brand}'s own page`}</a>. {head.carved ? 'I modeled this head from pictures of the real one' : 'The 3D head is my own model of this type of club, not a copy of the real one'}{kind === 'iron' ? ', and it always shows the 7 iron' : ''}.{head.usual && ' The maker doesn\'t list a length, so it\'s drawn with a usual one.'}</p>
+      <p className="shop-note">Numbers are from <a href={head.from} target="_blank" rel="noreferrer">{head.shop ? 'a shop that sells it' : `${head.brand}'s own page`}</a>. {head.carved ? 'I modeled this head from pictures of the real one' : 'The 3D head is my own model of this type of club, not a copy of the real one'}{kind === 'iron' ? ', and it always shows the 7 iron' : head.carved === 'sm11' ? ', and it always shows the 54°' : ''}.{head.usual && ' The maker doesn\'t list a length, so it\'s drawn with a usual one.'}</p>
     </>
   );
 }
