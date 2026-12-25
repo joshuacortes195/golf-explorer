@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Land } from '../course/land.ts';
-import { HASH_GLSL, HEIGHT_GLSL, LIGHT_GLSL, ROUGH_GLSL, shared } from './shared.ts';
+import { HASH_GLSL, HEIGHT_GLSL, LIGHT_GLSL, ROUGH_GLSL, retire, shared } from './shared.ts';
 
 // every piece of ground is the same 32 x 32 square, stretched. near the camera a square is 32 m wide (one step per metre of
 // the height grid), each ring further out doubles it, out to 8 km
@@ -103,7 +103,7 @@ export class Terrain {
 
   dispose() {
     this.geometry.dispose();
-    this.material.dispose();
+    retire(this.material);
   }
 }
 

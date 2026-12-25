@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mood } from './light.ts';
+import { SUN, shared } from './shared.ts';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // the finishing pass. the scene gets drawn into a picture that can hold brighter than white, then: soft dark where things touch,
@@ -10,11 +12,15 @@ const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, 
 
 export class Post {
   readonly target: THREE.WebGLRenderTarget;
+  // true when the rays' picture is new and still has to be wiped
+  private dark = true;
   // how much the scene itself took to draw, the passes after it would overwrite that
   drawn = { calls: 0, triangles: 0 };
   private readonly touch: THREE.WebGLRenderTarget;
   private readonly calm: THREE.WebGLRenderTarget;
   private readonly glow: THREE.WebGLRenderTarget[] = [];
+  private readonly beams: THREE.WebGLRenderTarget;
+  private readonly rays: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad();
   private readonly lens = { value: new THREE.Vector4() };
   private readonly ao: THREE.ShaderMaterial;
@@ -33,6 +39,27 @@ export class Post {
     this.calm = this.touch.clone();
     for (let i = 0; i < MIPS; i++) this.glow.push(new THREE.WebGLRenderTarget(4, 4, { ...packed, depthBuffer: false }));
 
+    this.beams = new THREE.WebGLRenderTarget(4, 4, { ...packed, depthBuffer: false });
+
+    // sun rays: from every spot it walks toward the sun on the screen and counts how much open sky it passes. trees and hills
+    // in between leave dark lanes, the rest lights up
+    this.rays = pass(/* glsl */ `
+      varying vec2 vUv; uniform highp sampler2D depth; uniform vec2 sunAt; uniform float power;
+      void main() {
+        vec2 step_ = (sunAt - vUv) / 36.0;
+        float jump = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+        vec2 at = vUv + step_ * jump;
+        float sum = 0.0, fade = 1.0, all = 0.0;
+        for (int i = 0; i < 36; i++) {
+          vec2 in_ = step(vec2(0.0), at) * step(at, vec2(1.0));
+          // past the edge of the screen nobody knows, so half of it counts as open
+          sum += fade * mix(0.5, step(0.99999, textureLod(depth, at, 0.0).r), in_.x * in_.y);
+          all += fade; fade *= 0.965; at += step_;
+        }
+        vec2 o = (vUv - sunAt) * vec2(1.6, 1.0);
+        gl_FragColor = vec4(vec3(pow(sum / all, 1.5) * power * exp(-dot(o, o) * 1.6)), 1.0);
+      }`, { depth: { value: this.target.depthTexture }, sunAt: { value: new THREE.Vector2() }, power: { value: 0 } });
+
     // how closed in each spot is: looks at twelve neighbours and counts the ones that stand up in front of the surface
     this.ao = pass(/* glsl */ `
       varying vec2 vUv;
@@ -42,7 +69,8 @@ export class Post {
       void main() {
         vec3 p = spot(vUv);
         float z = -p.z;
-        if (z > 620.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+        // capped, the small floats in this picture run out at 65 km and the sea goes on for 90
+        if (z > 620.0) { gl_FragColor = vec4(1.0, min(z, 5000.0), 0.0, 1.0); return; }
         vec2 px = 1.0 / vec2(textureSize(depth, 0));
         // the flatter side of each neighbour pair, so edges don't bend the surface
         vec3 l = p - spot(vUv - vec2(px.x, 0.0)), r = spot(vUv + vec2(px.x, 0.0)) - p;
@@ -102,27 +130,34 @@ export class Post {
       }`, { map: { value: null } }, { blending: THREE.AdditiveBlending, transparent: true });
 
     this.finish = pass(/* glsl */ `
-      varying vec2 vUv; uniform sampler2D map, touch, glow;
+      varying vec2 vUv; uniform sampler2D map, touch, glow, beams;
+      uniform vec3 sunColor, darks, brights; uniform float vivid;
       void main() {
         vec3 c = max(texture2D(map, vUv).rgb, 0.0);
         float open = texture2D(touch, vUv).r;
         // closed in spots keep a little color, pure grey dirt looks painted on
         c *= mix(vec3(open), vec3(1.0), (1.0 - open) * vec3(0.10, 0.14, 0.06));
         c += texture2D(glow, vUv).rgb * 0.10;
+        // four soft looks hide the grain the rays are made with
+        vec2 px = 1.0 / vec2(textureSize(beams, 0));
+        float beam = 0.25 * (texture2D(beams, vUv + px * vec2(-1.0, -0.4)).r + texture2D(beams, vUv + px * vec2(0.4, -1.0)).r + texture2D(beams, vUv + px * vec2(1.0, 0.4)).r + texture2D(beams, vUv + px * vec2(-0.4, 1.0)).r);
+        c += sunColor / max(sunColor.r, 0.01) * beam;
         // corners a touch darker
         vec2 o = vUv - 0.5;
         c *= 1.0 - 0.24 * smoothstep(0.18, 0.62, dot(o, o));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
-        // a bit more contrast, a bit less neon in the greens
+        // cool in the dark parts, warm in the bright ones, the way film does it
         vec3 t = gl_FragColor.rgb;
-        t = mix(vec3(dot(t, vec3(0.2126, 0.7152, 0.0722))), t, 0.93);
+        float l = dot(t, vec3(0.2126, 0.7152, 0.0722));
+        t = max(mix(vec3(l), t, vivid), 0.0) * mix(darks, brights, smoothstep(0.02, 0.55, l));
         gl_FragColor.rgb = t;
         #include <colorspace_fragment>
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * gl_FragColor.rgb * (3.0 - 2.0 * gl_FragColor.rgb), 0.10);
         // half a step of noise, or the sky shows bands
         gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-      }`, { map: { value: this.target.texture }, touch: { value: this.calm.texture }, glow: { value: this.glow[0].texture } });
+      }`, { map: { value: this.target.texture }, touch: { value: this.calm.texture }, glow: { value: this.glow[0].texture }, beams: { value: this.beams.texture }, sunColor: shared.sunColor,
+      vivid: { value: 1 }, darks: { value: new THREE.Vector3() }, brights: { value: new THREE.Vector3() } });
   }
 
   // same size as the canvas, the helpers are smaller. samples is how many times each pixel's edges get checked
@@ -133,6 +168,8 @@ export class Post {
     const small = (k: number) => [Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k))] as const;
     this.touch.setSize(...small(2));
     this.calm.setSize(...small(2));
+    this.beams.setSize(...small(4));
+    this.dark = true;
     this.glow.forEach((g, i) => g.setSize(...small(2 ** (i + 1))));
   }
 
@@ -163,13 +200,28 @@ export class Post {
     renderer.autoClear = false;
     for (let i = MIPS - 1; i > 0; i--) { up.uniforms.map.value = glow[i].texture; this.run(renderer, up, glow[i - 1]); }
     renderer.autoClear = auto;
+    // the rays only show when the sun is in front of you, and ease off as it leaves the screen
+    const way = camera.getWorldDirection(new THREE.Vector3()).dot(SUN), at = camera.position.clone().addScaledVector(SUN, 5000).project(camera);
+    const off = Math.max(Math.abs(at.x), Math.abs(at.y));
+    this.rays.uniforms.sunAt.value.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5);
+    const power = way > 0 ? mood.rays * (1 - THREE.MathUtils.smoothstep(off, 1.1, 2.4)) : 0;
+    // one last empty round when the sun leaves, then nothing until it's back
+    if (power > 0 || this.rays.uniforms.power.value > 0 || this.dark) {
+      this.rays.uniforms.power.value = power;
+      this.run(renderer, this.rays, this.beams);
+      this.dark = false;
+    }
+    const look = this.finish.uniforms;
+    look.vivid.value = mood.vivid;
+    look.darks.value.set(...mood.darks);
+    look.brights.value.set(...mood.brights);
     this.run(renderer, this.finish, null);
   }
 
   dispose() {
-    for (const t of [this.target, this.touch, this.calm, ...this.glow]) t.dispose();
+    for (const t of [this.target, this.touch, this.calm, this.beams, ...this.glow]) t.dispose();
     this.target.depthTexture?.dispose();
-    for (const m of [this.ao, this.blur, this.down, this.up, this.finish]) m.dispose();
+    for (const m of [this.rays, this.ao, this.blur, this.down, this.up, this.finish]) m.dispose();
     this.quad.dispose();
   }
 }

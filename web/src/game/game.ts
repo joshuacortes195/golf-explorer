@@ -8,6 +8,7 @@ import { SURFACE_NAMES, Surface, type SurfaceId } from '../physics/ground.ts';
 import { playShot, puttSpeed } from '../physics/shot.ts';
 import type { Vec3 } from '../physics/vec.ts';
 import { infos, nearest } from '../render/models.ts';
+import { MOODS, type Mood } from '../render/light.ts';
 import { Stage } from '../render/stage.ts';
 import { Arrival, wantsArrival } from './arrival.ts';
 import { readPlace, writePlace, type Place } from './link.ts';
@@ -73,6 +74,7 @@ export class Game {
     setState({ courses });
     const known = courses.find((c) => c.id === asked);
     const { still } = this.stage.rig;
+    if (getState().light !== 'golden') this.stage.setMood(getState().light);
     const arrive = wantsArrival({ search: location.search, still, hidden: document.hidden, shelf: () => sessionStorage });
     await this.load(known?.id ?? courses[0].id, arrive);
     if (known || !asked) this.goTo(place);
@@ -532,6 +534,21 @@ export class Game {
     this.stale = true;
     saveSettings();
   }
+
+  // a new time of day. the trees get their photos taken again and every shadow is baked again, the round goes on where it was
+  async setLight(light: Mood) {
+    if (light === getState().light || getState().busy || this.relighting) return;
+    this.relighting = true;
+    setState({ light });
+    saveSettings();
+    // a breath first, so the button shows it was pressed
+    await pause();
+    this.stage.setMood(light);
+    this.stale = true;
+    this.relighting = false;
+  }
+  private relighting = false;
+  nextLight() { void this.setLight(MOODS[(MOODS.findIndex((m) => m.id === getState().light) + 1) % MOODS.length].id); }
 
   // small pieces of the course other panels draw from
   get ground() { return this.land; }

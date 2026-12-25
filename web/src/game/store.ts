@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { CourseEntry, CourseInfo, XZ } from '../course/format.ts';
 import type { GreenAt, GreenRead, HazardAt } from '../course/guide.ts';
+import { isMood, type Mood } from '../render/light.ts';
 import type { ModelInfo } from '../render/models.ts';
 
 export type Screen = 'loading' | 'menu' | 'explore' | 'play';
@@ -60,6 +61,7 @@ export type State = {
   stimp: number;
   windMax: number;
   puttLine: boolean;
+  light: Mood;
   errorMap: boolean;
   hasError: boolean;
 };
@@ -68,7 +70,7 @@ let state: State = {
   screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
   hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, guide: null, moved: false, read: null, spot: null, bag: null, shop: false, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
-  yards: true, stimp: 10, windMax: 4, puttLine: true, errorMap: false, hasError: false,
+  yards: true, stimp: 10, windMax: 4, puttLine: true, light: 'golden', errorMap: false, hasError: false,
 };
 const listeners = new Set<() => void>();
 
@@ -99,11 +101,11 @@ export function loadSettings() {
     const n = (k: string, lo: number, hi: number, d: number) => (typeof v[k] === 'number' && v[k] >= lo && v[k] <= hi ? v[k] : d);
     setState({
       yards: v.yards !== false, puttLine: v.puttLine !== false,
-      stimp: n('stimp', 6, 14, 10), windMax: n('windMax', 0, 12, 4),
+      stimp: n('stimp', 6, 14, 10), windMax: n('windMax', 0, 12, 4), light: isMood(v.light) ? v.light : 'golden',
     });
   } catch { /* private windows can't save, the defaults are fine */ }
 }
 export function saveSettings() {
-  const { yards, stimp, windMax, puttLine } = state;
-  try { localStorage.setItem(KEY, JSON.stringify({ yards, stimp, windMax, puttLine })); } catch { /* same as above */ }
+  const { yards, stimp, windMax, puttLine, light } = state;
+  try { localStorage.setItem(KEY, JSON.stringify({ yards, stimp, windMax, puttLine, light })); } catch { /* same as above */ }
 }

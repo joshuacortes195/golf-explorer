@@ -9,12 +9,13 @@ import { GreenView } from './green.ts';
 import type { Arrival } from '../game/arrival.ts';
 import { bakeMaps, type CourseMaps } from './maps.ts';
 import { ClubRig } from './club.ts';
+import { lampFor, setLight, type Mood } from './light.ts';
 import { buildCup } from './cup.ts';
 import { loadModel } from './models.ts';
 import { Post } from './post.ts';
 import { Ribbon, SCREEN } from './ribbon.ts';
 import { Rig } from './rig.ts';
-import { SUN, bladeTexture, noiseTexture, shared } from './shared.ts';
+import { SUN, bladeTexture, noiseTexture, retire, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
 import { Studio } from './studio.ts';
 import type { Look } from './custom.ts';
@@ -58,6 +59,10 @@ export class Stage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly post = new Post();
   private readonly scene = new THREE.Scene();
+  // the light on the modeled things. the ground and trees use the same sun through their own shaders
+  private readonly lamp = new THREE.DirectionalLight();
+  private sky: ReturnType<typeof buildSky> | null = null;
+  private mirror: THREE.WebGLRenderTarget | null = null;
   private terrain: Terrain | null = null;
   private trees: Trees | null = null;
   private maps: CourseMaps | null = null;
@@ -66,6 +71,10 @@ export class Stage {
   private readonly around = new THREE.Group();
   private readonly grass = new Grass();
   private readonly props = new THREE.Group();
+  // the hole and the tee markers, made once and shared by every course
+  private readonly cup = buildCup();
+  private readonly marker = new THREE.SphereGeometry(0.075, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7);
+  private readonly white = new THREE.MeshStandardMaterial({ color: 0xf5f1e6, roughness: 0.45 });
   private readonly breeze = { value: 0.5 };
   private readonly flags: { object: THREE.Object3D; at: THREE.Vector3 }[] = [];
   private readonly trail = new Ribbon(1400, 0xffffff, 2.2, { fade: true });
@@ -112,17 +121,10 @@ export class Stage {
     this.renderer.toneMappingExposure = 0.92;
     shared.noiseMap.value = shared.cloudMap.value = noiseTexture();
     shared.bladeMap.value = bladeTexture();
-    this.scene.add(buildSky(this.renderer, this.phone ? 512 : 1024));
 
-    // lights for the modeled things. the ground and trees use the same sun through their own shaders
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromCubemap(shared.skyMap.value!).texture;
     this.scene.environmentIntensity = 0.4;
-    pmrem.dispose();
-    const c = shared.sunColor.value;
-    const sun = new THREE.DirectionalLight(new THREE.Color(c.r / 3.5, c.g / 3.5, c.b / 3.5), 3.5 * Math.PI * 0.42);
-    sun.position.copy(SUN);
-    this.scene.add(sun);
+    this.scene.add(this.lamp);
+    this.setMood('golden');
 
     // the depth picture seen from the sun
     this.shadowTarget = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE);
@@ -168,6 +170,28 @@ export class Stage {
     this.teeTop = tee.info.top ?? 0.038;
   }
 
+  // the sky, the sun and the light on modeled things for a time of day. trees and baked shadows follow with the next setCourse
+  setMood(id: Mood) {
+    setLight(id);
+    const old = this.sky;
+    if (old) this.scene.remove(old.mesh);
+    this.sky = buildSky(this.renderer, this.phone ? 512 : 1024);
+    this.scene.add(this.sky.mesh);
+    old?.dispose();
+    this.mirror?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.mirror = pmrem.fromCubemap(this.sky.small.texture as THREE.CubeTexture);
+    this.sky.small.dispose();
+    this.scene.environment = this.mirror.texture;
+    pmrem.dispose();
+    lampFor(this.lamp);
+    // the only parts of a course that have the sun painted in
+    this.maps?.reshade();
+    this.trees?.relight(this.renderer);
+    this.shadowStale = true;
+    this.settle();
+  }
+
   // swaps in a course: grids to the gpu, maps baked, trees planted, flags up
   async setCourse(course: Course, land: Land) {
     this.terrain?.dispose();
@@ -182,7 +206,7 @@ export class Stage {
     this.terrain = new Terrain(land, this.maps.error);
     this.trees = new Trees(this.renderer, land, this.phone);
     this.scene.add(this.terrain.mesh, this.trees.group);
-    this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+    this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); retire(o.material as THREE.ShaderMaterial); } });
     this.around.clear();
     if (land.sea !== null) this.around.add(buildSea(land.sea));
     const town = buildTown(land, this.phone);
@@ -217,9 +241,6 @@ export class Stage {
     const flag = await loadModel('flag');
     this.props.clear();
     this.flags.length = 0;
-    const cup = buildCup();
-    const marker = new THREE.SphereGeometry(0.075, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.7);
-    const white = new THREE.MeshStandardMaterial({ color: 0xf5f1e6, roughness: 0.45 });
     for (const hole of course.info.holes) {
       const [x, z] = hole.pin;
       const at = new THREE.Vector3(x, land.height(x, z), z);
@@ -228,7 +249,7 @@ export class Stage {
       // only the cloth goes in the shadow picture. the pole is far too thin for it and gets an exact shadow instead
       f.traverse((o) => { if (o.name === 'cloth') { o.layers.enable(1); o.traverse((m) => { if (m instanceof THREE.Mesh) { m.layers.enable(1); wave(m.material as THREE.Material, this.breeze); } }); } });
       this.flags.push({ object: f, at });
-      const c = cup.clone();
+      const c = this.cup.clone();
       const [nx, ny, nz] = land.normal(x, z);
       c.position.copy(at).addScaledVector(new THREE.Vector3(nx, ny, nz), 0.004);
       c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, ny, nz));
@@ -238,7 +259,7 @@ export class Stage {
       const a = Math.atan2(next[0] - hole.tee[0], -(next[1] - hole.tee[1]));
       for (const s of [-1, 1]) {
         const mx = hole.tee[0] + Math.cos(a) * s * 2.4 + Math.sin(a) * 0.35, mz = hole.tee[1] + Math.sin(a) * s * 2.4 - Math.cos(a) * 0.35;
-        const m = new THREE.Mesh(marker, white);
+        const m = new THREE.Mesh(this.marker, this.white);
         m.position.set(mx, land.height(mx, mz) + 0.03, mz);
         m.layers.enable(1);
         this.props.add(m);
@@ -664,7 +685,8 @@ export class Stage {
       }
       // the first ones also build shaders, so the quickest few count
       const ms = times.toSorted((a, b) => a - b)[1];
-      if (ms < 16.8) break;
+      // waiting for the gpu every time reads slower than playing does: 60 fps held on my laptop with up to 18.3 here
+      if (ms < 19) break;
       // far too slow for this gpu, so it never gets tried again later. close calls still get another go
       if (ms > 30) this.best = this.level + 1;
     }

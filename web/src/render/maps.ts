@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { Land } from '../course/land.ts';
 import { HoleLine } from './rig.ts';
-import { HASH_GLSL, HEIGHT_GLSL, SUN, bakePass, shared } from './shared.ts';
+import { HASH_GLSL, HEIGHT_GLSL, SUN, bakePass, retire, shared } from './shared.ts';
 
 // all the course maps the shaders read. they're made on the gpu once per course, so nothing extra gets downloaded
 export type CourseMaps = {
   error: THREE.DataTexture | null;
   // tree shadows on the land around the course, a coarser map drawn once all the trees have their place
   shadeAround(trees: Float32Array): void;
+  // paints both shadow maps again after the sun moved
+  reshade(): void;
   dispose(): void;
 };
 
@@ -32,6 +34,8 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
   shared.heightMap.value = heightMap;
   shared.heightInfo.value.set(land.cols, land.rows, land.cell, some[Math.floor(some.length * 0.15)]);
   shared.halfSize.value.set(land.halfX, land.halfZ);
+  // mist gathers a bit over the low end of the course
+  shared.lowMist.value.x = Math.max(some[Math.floor(some.length * 0.1)], land.sea ?? -1e5) + 1;
 
   // the land around, when the course file has it
   let farMap: THREE.DataTexture | null = null, farLand: THREE.DataTexture | null = null;
@@ -169,9 +173,17 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
   shared.farShade.value = farShade.texture;
   shared.aroundHalf.value.set(land.halfX + 950, land.halfZ + 950);
 
+  let around: Float32Array | null = null;
   return {
     error: errorMap,
-    shadeAround(all) { bakeShade(renderer, farShade, all, shared.aroundHalf.value); },
+    shadeAround(all) {
+      around = all;
+      bakeShade(renderer, farShade, all, shared.aroundHalf.value);
+    },
+    reshade() {
+      bakeShade(renderer, shade, trees, shared.halfSize.value);
+      if (around) bakeShade(renderer, farShade, around, shared.aroundHalf.value);
+    },
     dispose() {
       for (const t of [heightMap, farMap, farLand, slope, smoothA, smoothB, shade, farSlope, farShade, errorMap]) t?.dispose();
     },
@@ -255,7 +267,7 @@ function bakeLanes(renderer: THREE.WebGLRenderer, land: Land, w: number, h: numb
   renderer.render(mesh, new THREE.Camera());
   renderer.setRenderTarget(null);
   geo.dispose();
-  mat.dispose();
+  retire(mat);
   return out;
 }
 
@@ -325,5 +337,5 @@ function bakeShade(renderer: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, 
   renderer.setClearColor(old, oldAlpha);
   renderer.autoClear = auto;
   geo.dispose();
-  material.dispose();
+  retire(material);
 }

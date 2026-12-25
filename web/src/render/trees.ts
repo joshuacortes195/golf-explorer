@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Land } from '../course/land.ts';
-import { HASH_GLSL, LIGHT_GLSL, shared } from './shared.ts';
+import { HASH_GLSL, LIGHT_GLSL, retire, shared } from './shared.ts';
 import { groundY } from './terrain.ts';
 import { rng } from '../course/practice.ts';
 import { CROWN, leafTexture, treeShapes, type TreeShape } from './treeShapes.ts';
@@ -36,7 +36,10 @@ vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look, float sun) {
   float wrap = max((dot(n, sunDir) + 0.25) / 1.25, 0.0);
   // sun shining through the leaves when you look toward it
   float glow = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.6 * shade;
-  return base * (0.3 + 1.35 * grey) * (sunColor * sun * (wrap * shade * 1.05 + glow) + ambientAt(n) * (0.45 + 0.85 * shade));
+  // a low sun hits leaves square on, at full strength they'd turn neon
+  vec3 onLeaf = sunColor / (1.0 + 0.20 * max(sunColor.r - 3.6, 0.0));
+  onLeaf = mix(onLeaf, vec3(dot(onLeaf, vec3(0.333))), 0.18);
+  return base * (0.3 + 1.35 * grey) * (onLeaf * sun * (wrap * shade * 1.05 + glow) + ambientAt(n) * (0.45 + 0.85 * shade));
 }
 vec3 barkLight(vec3 n, float shade, float sun) {
   return vec3(0.095, 0.075, 0.055) * (sunColor * sun * max(dot(n, sunDir), 0.0) * shade + ambientAt(n) * 0.7);
@@ -251,7 +254,7 @@ export class Trees {
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       defines: photo ? { PHOTO: '' } : {},
-      uniforms: { ...shared, leaves: { value: this.leaves }, conifer: { value: conifer ? 1 : 0 }, near: { value: 60 }, fade: { value: 1 }, away: { value: new THREE.Vector3() }, cameraFrom: photo ? { value: new THREE.Vector3() } : shared.eyeAt },
+      uniforms: { ...shared, leaves: { value: this.leaves }, conifer: { value: conifer ? 1 : 0 }, near: { value: 60 }, fade: { value: 1 }, cameraFrom: shared.eyeAt },
       ...(photo ? { alphaToCoverage: true } : KEEP_ALPHA),
       vertexShader: /* glsl */ `
         attribute vec3 info;
@@ -279,17 +282,23 @@ export class Trees {
         #ifndef PHOTO
           uniform highp sampler2DShadow nearShadow; uniform mat4 nearMatrix; uniform float nearOn;
         #endif
-        uniform sampler2D leaves; uniform float near, fade; uniform vec3 away, cameraFrom;
+        uniform sampler2D leaves; uniform float near, fade; uniform vec3 cameraFrom;
         varying vec3 vAt; varying vec3 vN; varying vec2 vUv; varying vec3 vInfo; varying float vTint; varying float vFar; varying float vClear;
         ${TREE_COLOR}
         ${HASH_GLSL}
         void main() {
           vec4 leaf = texture2D(leaves, vUv);
+          // a photo is taken from far away, so every card is judged from the same direction
+          #ifdef PHOTO
+            vec3 away = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), from = away * 1000.0;
+          #else
+            vec3 from = cameraFrom;
+          #endif
           // cards seen edge on would show as stretched streaks, so those thin out and vanish
           vec3 face = normalize(cross(dFdx(vAt), dFdy(vAt)));
           float alpha = 1.0;
           if (vInfo.x > 0.5) {
-            float on = abs(dot(face, normalize(cameraFrom - vAt)));
+            float on = abs(dot(face, normalize(from - vAt)));
             alpha = leaf.a - 0.45 * (1.0 - smoothstep(0.12, 0.42, on));
             alpha = clamp((alpha - 0.42) / max(fwidth(leaf.a), 0.001) + 0.5, 0.0, 1.0);
             if (alpha < 0.05) discard;
@@ -406,14 +415,19 @@ export class Trees {
     return m;
   }
 
+  // takes the photos again after the sun moved, they have its light in them
+  relight(renderer: THREE.WebGLRenderer) { this.photograph(renderer, this.atlas); }
+
   // takes the photos of every shape from every angle into one big picture
-  private photograph(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
-    const out = new THREE.WebGLRenderTarget(FRAME * SIDES * 2, FRAME * 9, {
+  private photograph(renderer: THREE.WebGLRenderer, again?: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
+    const out = again ?? new THREE.WebGLRenderTarget(FRAME * SIDES * 2, FRAME * 9, {
       samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
     });
     // past the fourth halving the photos would run into each other
     out.texture.anisotropy = 2;
-    const camera = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 10);
+    // one camera per photo, all of them drawn in one go. one by one the gpu had to finish the whole big picture 144 times.
+    // each shape sits on its own layer, so a camera only sees the one it's for
+    const scene = new THREE.Scene(), cameras: THREE.PerspectiveCamera[] = [], materials: THREE.ShaderMaterial[] = [];
     const old = renderer.getClearColor(new THREE.Color()), oldAlpha = renderer.getClearAlpha();
     const auto = renderer.autoClear;
     renderer.autoClear = false;
@@ -421,25 +435,29 @@ export class Trees {
     renderer.setRenderTarget(out);
     renderer.clear();
     this.shapes.forEach((shape, k) => {
-      const material = this.closeMaterial(shape.conifer, true);
-      const mesh = new THREE.Mesh(shape.geometry, material);
+      const mesh = new THREE.Mesh(shape.geometry, this.closeMaterial(shape.conifer, true));
       mesh.frustumCulled = false;
+      mesh.layers.set(k);
+      scene.add(mesh);
+      materials.push(mesh.material);
       TILTS.forEach((tilt, t) => {
         for (let s = 0; s < SIDES; s++) {
           const a = (s / SIDES) * Math.PI * 2, e = tilt * (Math.PI / 180);
           const way = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e));
+          const camera = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 10);
           camera.position.set(0, 0.5, 0).addScaledVector(way, 3);
           camera.lookAt(0, 0.5, 0);
-          (material.uniforms.away.value as THREE.Vector3).copy(way);
-          // far away, so every card is judged from the same direction
-          (material.uniforms.cameraFrom.value as THREE.Vector3).copy(way).multiplyScalar(1000);
-          out.viewport.set(((k % 2) * SIDES + s) * FRAME, (Math.floor(k / 2) * 3 + t) * FRAME, FRAME, FRAME);
-          renderer.setRenderTarget(out);
-          renderer.render(mesh, camera);
+          camera.updateMatrixWorld();
+          camera.layers.set(k);
+          // the list is typed for lenses with perspective, but only the matrices, the layer and the viewport get used
+          cameras.push(Object.assign(camera, { viewport: new THREE.Vector4(((k % 2) * SIDES + s) * FRAME, (Math.floor(k / 2) * 3 + t) * FRAME, FRAME, FRAME) }) as unknown as THREE.PerspectiveCamera);
         }
       });
-      material.dispose();
     });
+    const all = new THREE.ArrayCamera(cameras);
+    all.layers.enableAll();
+    renderer.render(scene, all);
+    for (const m of materials) retire(m);
     renderer.setRenderTarget(null);
     renderer.setClearColor(old, oldAlpha);
     renderer.autoClear = auto;
@@ -452,7 +470,7 @@ export class Trees {
     this.far.dispose();
     for (const s of this.shapes) s.geometry.dispose();
     for (const c of this.close) c.geometry.dispose();
-    for (const m of this.materials) m.dispose();
+    for (const m of this.materials) retire(m);
   }
 }
 

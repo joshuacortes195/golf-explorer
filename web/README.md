@@ -86,7 +86,8 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 
 - the ground is one 32 by 32 square drawn a few hundred times, bigger the further out it is, and it slides between sizes so there are no pops or cracks
 - far trees are photos of the near ones, taken at startup from 8 sides and 3 heights with the sun already on them
-- the sun never moves, so every tree's shadow is painted once into a map of the course. Near the camera real shadows take over
+- three times of day: golden hour, afternoon and a misty dawn, in the settings or with the L key. The sun stands still in each one, so every tree's shadow gets painted into a map of the course. Changing the time of day only redoes the sky, the tree photos and the shadow maps, about 0.15 s on my laptop, and your round goes on
+- sun rays between the trees when you look toward the sun, and at dawn a low mist that lies in the dips. The mist is added up exactly along each line of sight, no steps
 - the surface grid is a grid of squares, so path and green edges came out as stairs. While loading, each edge gets blurred along its own direction, which straightens it and keeps it sharp
 - a flagpole and a club shaft are thinner than one dot of the shadow picture, so the ground works their shadows out exactly instead
 - the land around the course uses the coarser `far` grids when the course file has them, and slides into the fine ground over 160 m. The two only agree at shared corners, up to 6.4 m apart in between, so the outside starts from the exact edge height and a test walks the whole edge looking for a step. The sea is a flat disc at sea level that goes out to the horizon

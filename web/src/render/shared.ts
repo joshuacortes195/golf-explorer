@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// where the sun sits: a late afternoon in the south west, 33 degrees up, so shadows run long and slopes show
+// where the sun sits. light.ts moves it, everything else only reads it
 const EL = 33 * (Math.PI / 180), AZ = 232 * (Math.PI / 180);
 export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), -Math.cos(AZ) * Math.cos(EL)).normalize();
 
@@ -28,6 +28,8 @@ export const shared = {
   eyeAt: { value: new THREE.Vector3() },
   // the ball while playing, trees between it and the camera get left out. w is 1 when that's on
   keepClear: { value: new THREE.Vector4() },
+  // mist lying in the low spots: the height it starts from, how deep it is, how thick
+  lowMist: { value: new THREE.Vector3(0, 9, 0) },
   // course maps
   heightMap: { value: blank as THREE.Texture },
   heightInfo: { value: new THREE.Vector4(2, 2, 1, 0) },
@@ -109,6 +111,7 @@ uniform vec3 hazeFar;
 uniform vec3 hazeSun;
 uniform float hazeAmount;
 uniform vec2 mist;
+uniform vec3 lowMist;
 uniform sampler2D cloudMap;
 uniform float cloudTime;
 #ifndef HALF_SIZE
@@ -130,7 +133,15 @@ vec3 addHaze(vec3 color, vec3 at) {
   // past the edge of the data nothing is real, so it sinks into mist
   float lost = smoothstep(mist.x, mist.y, length(max(abs(at.xz) - halfSize, 0.0)));
   float s = pow(max(dot(to / d, sunDir), 0.0), 5.0);
-  return mix(color, mix(hazeFar, hazeSun, s), 1.0 - (1.0 - lost) * exp(-pow(d * hazeAmount, 1.25)));
+  color = mix(color, mix(hazeFar, hazeSun, s), 1.0 - (1.0 - lost) * exp(-pow(d * hazeAmount, 1.25)));
+  // the low mist: how much of it the line of sight goes through, added up exactly. it lights up when you look into the sun
+  if (lowMist.z > 0.0) {
+    float a = clamp((cameraPosition.y - lowMist.x) / lowMist.y, -1.5, 40.0), b = clamp((at.y - lowMist.x) / lowMist.y, -1.5, 40.0);
+    float through = abs(b - a) < 0.01 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
+    float thick = 1.0 - exp(-lowMist.z * min(d, 2500.0) * through);
+    color = mix(color, mix(hazeFar * 0.92, hazeSun * 1.35, max(s, 0.25 * pow(max(dot(to / d, sunDir), 0.0), 2.0))), thick * 0.9);
+  }
+  return color;
 }
 `;
 
@@ -227,6 +238,18 @@ export function bladeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+// three throws a shader away with the last material that used it, and building it again freezes the picture. so the last material of
+// each kind is kept here, and only let go once a newer one with the same shader takes its place
+const kept = new Map<string, THREE.ShaderMaterial>();
+export function retire(material: THREE.ShaderMaterial) {
+  const key = JSON.stringify(material.defines ?? {}) + material.vertexShader + material.fragmentShader, old = kept.get(key);
+  if (old === material) return;
+  kept.set(key, material);
+  // its textures belong to a course that's gone, so it lets go of them
+  material.uniforms = {};
+  old?.dispose();
+}
+
 // draws one full screen triangle with a shader into a target, for baking maps on the gpu
 const bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 export function bakePass(
@@ -244,5 +267,5 @@ export function bakePass(
   renderer.render(mesh, bakeCamera);
   renderer.setRenderTarget(null);
   geo.dispose();
-  mat.dispose();
+  retire(mat);
 }

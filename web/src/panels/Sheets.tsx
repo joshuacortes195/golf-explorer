@@ -3,6 +3,7 @@ import { holeLength } from '../course/format.ts';
 import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
 import { commas, far, toPar } from '../game/words.ts';
+import { MOODS } from '../render/light.ts';
 import { Slider } from '../ui/index.ts';
 import { Icon } from './icons.tsx';
 import { Credits } from './Menu.tsx';
@@ -103,9 +104,14 @@ function SettingsSheet({ game }: { game: Game }) {
   const stimp = useGame((s) => s.stimp);
   const windMax = useGame((s) => s.windMax);
   const puttLine = useGame((s) => s.puttLine);
+  const light = useGame((s) => s.light);
   const wind = yards ? `${Math.round(windMax / 0.44704)} mph` : `${windMax} m/s`;
   return (
     <>
+      <div className="setting">
+        <span className="setting-name">Time of day</span>
+        <div className="moods" role="group" aria-label="Time of day">{MOODS.map((m) => <button key={m.id} type="button" className="button" aria-pressed={m.id === light} onClick={() => void game.setLight(m.id)}>{m.name}</button>)}</div>
+      </div>
       <label className="check"><input type="checkbox" checked={yards} onChange={(e) => game.set({ yards: e.target.checked })} /> Yards and feet</label>
       <label className="check"><input type="checkbox" checked={puttLine} onChange={(e) => game.set({ puttLine: e.target.checked })} /> Show how a putt will roll</label>
       <div className="setting">
@@ -128,6 +134,7 @@ function SettingsSheet({ game }: { game: Game }) {
         <div><dt>V</dt><dd>look at the landing spot</dd></div>
         <div><dt>O G</dt><dd>distances, the green</dd></div>
         <div><dt>F P</dt><dd>flyover, play</dd></div>
+        <div><dt>L</dt><dd>change the time of day</dd></div>
         <div><dt>B N</dt><dd>hole before, next hole</dd></div>
       </dl>
     </>
