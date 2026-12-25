@@ -726,8 +726,155 @@ def quantum_max(out):
     w.finish("quantum-max", field, look, out)
 
 
+def quantum_fairway(out):
+    w = Wood(width=106, depth=86, tall=39, loft=15, lie=57, seam=(18, 15), front=11, hosel=(-33, 12.5, 74), bulge=260, roll=300, step=0.38)
+    s, D = w.sheet, w.depth
+    c = 2.0
+    # the same black Y as the driver with pale wings behind it, and two small weights up front
+    wye = s.outline(rounded([(-80, -30), (80, -30), (80, 27), (c + 38, 32), (c + 17, 47), (c + 11, D - 14), (c + 19, D - 6), (c + 19, D + 8), (c - 19, D + 8), (c - 19, D - 6), (c - 11, D - 14), (c - 17, 47), (c - 38, 32), (-80, 27)], 2.5))
+    stem = s.outline(np.array([(c - 5, 33), (c + 5, 33), (c + 7.5, D - 12), (c - 7.5, D - 12)]))
+    bolts = [((c + sx * 17, 20.5), 4.2) for sx in (1, -1)]
+
+    def dip(x, z):
+        h = 0.8 * ramp(-0.4, 1.0, s.read(wye, x, z)) - 0.8 - 0.8 * ramp(1.0, -3.0, s.read(stem, x, z))
+        for at, r in bolts:
+            h = h + 0.6 * ramp(r + 0.7, r + 0.2, np.hypot(x - at[0], z - at[1]))
+        return h.astype(np.float32)
+    field = w.carve(dip=dip, melt=11.0, seam_round=1.8)
+    art = lambda: Art((-60, -14), (60, 95), 18)
+    name = art().words("QUANTUM", (c - 33, 55), 2.7, "Futura.ttc", turn=242, index=2, wide=1.3, track=0.06)
+    sub = art().words("MAX", (c - 27.5, 61), 1.6, "Futura.ttc", turn=242, index=2, wide=1.3, slant=0.12)
+    brand = art().words("Callaway", (c + 32, 56), 4.2, "Futura.ttc", turn=314, index=2)
+    N, M, B = (a.sheet(0.02) for a in (name, sub, brand))
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK * 0.8, 0.08)
+        face, top, under = parts_of(w, p)
+        w.carbon(paint, top * (z > 8), x, z, 1.3, np.array([0.006, 0.006, 0.006]), np.array([0.018, 0.018, 0.019]), rough=0.16, coat=1.0)
+        d = s.read(wye, x, z)
+        w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.030, 0.030, 0.031), rough=0.28 + 0.03 * grain.read(x, z, 9.0, 0.12), metal=0.75)
+        w.over(paint, np.clip(d / 0.2, 0, 1) * under, (0.36, 0.39, 0.43), rough=0.33, metal=0.6)
+        w.over(paint, name.read(N, x, z) * under, (0.02, 0.02, 0.022), rough=0.3)
+        w.over(paint, sub.read(M, x, z) * under, (0.74, 0.74, 0.73), rough=0.4)
+        w.over(paint, brand.read(B, x, z) * under, (0.12, 0.135, 0.155), rough=0.4)
+        for q in bolts:
+            bolt_on(w, paint, x, z, under, *q, face=(0.035, 0.035, 0.036), text=False)
+        # face: brushed grey steel, a tall cream line each side, thin rows behind longer ones
+        f = y - 19
+        w.over(paint, face * 1.0, (0.085, 0.084, 0.083), rough=0.33 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.9)
+        half = 21 + 0.22 * f
+        inside = (np.abs(f) < 14) & face
+        thin = (np.abs(f / 1.5 % 1 - 0.5) < 0.12) & (np.abs(x) > half + 1) & (np.abs(x) < 39 - 0.030 * f ** 2) & inside
+        w.over(paint, thin * 0.7, (0.30, 0.30, 0.30), rough=0.5)
+        cream = (0.62, 0.58, 0.50)
+        w.over(paint, np.clip(1 - np.abs(np.abs(x) - half) / 0.42, 0, 1) * 1.5 * inside, cream, rough=0.5, metal=0, height=-0.06)
+        for q in (-1.5, -0.5, 0.5, 1.5):
+            line = (np.abs(f - q * 5.6) < 0.3) & (np.abs(x) > half + 0.6) & (np.abs(x) < half + 13 - 2 * abs(q)) & inside
+            w.over(paint, line * 1.0, cream, rough=0.5, metal=0, height=-0.06)
+        for q, long in ((-1, 6.5), (0, 10), (1, 6.5)):
+            w.over(paint, (np.abs(f - q * 5.2) < 0.3) & (np.abs(x) < long) & face, (0.42, 0.42, 0.41), rough=0.5, metal=0)
+        return paint
+    w.finish("quantum-fairway", field, look, out, count=28000)
+
+
+def g440_hybrid(out):
+    w = Wood(width=101, depth=62, tall=37, loft=20, lie=57.5, seam=(16, 14), front=11, hosel=(-31, 11.5, 72), bulge=320, roll=420, step=0.34)
+    s, D = w.sheet, w.depth
+    c = 3.0
+    plate = s.outline(rounded([(c - 17, 26), (c + 17, 26), (c + 24, 33), (c + 17, D - 6), (c - 17, D - 6), (c - 24, 33)], 2.5))
+    field = w.carve(dip=lambda x, z: (0.8 * ramp(0.3, -1.3, s.read(plate, x, z))).astype(np.float32), melt=11.0, seam_round=1.8)
+    name = Art((-58, -14), (58, 68), 20).words("PING", (c, 44), 6.4, "Arial Black.ttf", turn=180, wide=1.1)
+    tag = Art((-58, -14), (58, 68), 20).words("G440", (c, 33), 3.0, "Futura.ttc", turn=180, index=2, wide=1.4)
+    N, G = name.sheet(0.02), tag.sheet(0.02)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, (0.014, 0.014, 0.014), 0.42)
+        face, top, under = parts_of(w, p)
+        # matte paint up front, then a seam and a big flat weave that fades toward the edge
+        out_d = -s.read(w.out, x, z)
+        w.carbon(paint, np.clip((z - 13.5) / 0.2, 0, 1) * np.clip((out_d - 4.5) / 0.3, 0, 1) * top, x * 0.72 + z * 0.69, z * 0.72 - x * 0.69, 2.6, np.array([0.010, 0.0098, 0.009]), np.array([0.034, 0.033, 0.030]), rough=0.42)
+        dot = np.hypot(x - 2.0, z - 9.0) < 1.0
+        w.over(paint, dot * top * 1.0, (0.11, 0.13, 0.15), rough=0.4)
+        w.over(paint, under * 1.0, (0.020, 0.020, 0.021), rough=0.30, metal=0.5)
+        d = s.read(plate, x, z)
+        w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.012, 0.012, 0.013), rough=0.4, metal=0.2)
+        w.over(paint, name.read(N, x, z) * under, (0.66, 0.66, 0.65), rough=0.2, metal=0.95, height=0.1)
+        w.over(paint, tag.read(G, x, z) * under, (0.006, 0.25, 0.62), rough=0.3, metal=0.2)
+        f = y - 18
+        w.over(paint, face * 1.0, (0.026, 0.026, 0.027), rough=0.36, metal=0.7)
+        paint["height"] += 0.01 * np.sin(y * 2 * np.pi / 0.9) * face * (np.abs(x) < 20)
+        for q in range(-2, 3):
+            a = 17 + 1.6 * abs(q)
+            line = (np.abs(f - q * 4.6) < 0.34) & (np.abs(x) > a) & (np.abs(x) < a + 15 - 2.6 * abs(q)) & face
+            w.over(paint, line * 1.0, (0.66, 0.66, 0.64), rough=0.5, metal=0, height=-0.08)
+        return paint
+    w.finish("g440-hybrid", field, look, out, count=28000)
+
+
+def optm_ls(out):
+    w = Wood(width=121, depth=115, tall=62, loft=10.5, lie=57)
+    s, D = w.sheet, w.depth
+    # the back is one big carbon panel. in front of it: two ribbed panels, a pocket by the heel and a weight at each end
+    back = s.outline(rounded([(-90, 128), (-24, 99), (-6.5, 62), (8, 54), (30, 41), (52, 45), (90, 45), (90, 160), (-90, 160)], [1, 4, 6, 10, 8, 4, 1, 1, 1]))
+    toe = s.outline(rounded([(40, 24.5), (40, 11.5), (20, 11), (10.5, 39.5)], [1.5, 4, 3, 1]))
+    heel = s.outline(rounded([(-43, 66), (-23, 32.5), (-52, 46)], [1.2, 1.5, 1.2]))
+    pocket = s.outline(rounded([(-14, 21), (-27, 11), (-47, 13), (-46, 34)], [2, 4, 3, 2]))
+    chip = s.outline(rounded([(-9.6, 41), (-3.6, 38), (-2.4, 47), (-8.4, 52)], [1, 2.5, 1, 2.5]))
+    bolts = [((-30.5, 77), 6.4), ((46, 29.5), 6.2)]
+
+    def dip(x, z):
+        h = 0.9 * ramp(0.3, -1.6, s.read(back, x, z)) + 1.0 * ramp(0.3, -1.6, s.read(toe, x, z)) + 1.0 * ramp(0.3, -1.6, s.read(heel, x, z)) + 2.4 * ramp(0.3, -3.0, s.read(pocket, x, z))
+        for at, r in bolts:
+            h = h + 0.7 * ramp(r + 0.8, r + 0.2, np.hypot(x - at[0], z - at[1]))
+        return h.astype(np.float32)
+    field = w.carve(dip=dip)
+    art = lambda: Art((-66, -14), (66, 120), 16)
+    white = art().words("cobra", (-14.5, 80), 5.6, "Futura.ttc", turn=291, index=2, wide=1.75).words("OPTM", (41, 52), 6.6, "Futura.ttc", turn=182, index=3, wide=1.0)
+    small = art().words("ACCURACY", (-22.4, 71.6), 1.3, "Futura.ttc", turn=235, index=2, wide=1.3).words("FADE", (36.8, 28), 1.4, "Futura.ttc", turn=180, index=2, wide=1.3).words("10.5", (-50, 38), 2.6, "Futura.ttc", turn=180, wide=1.2)
+    gold = art().words("LS", (-1.0, 29), 4.2, "Futura.ttc", turn=284, index=2, wide=1.6)
+    W, S, G = (a.sheet(0.02) for a in (white, small, gold))
+    dark, light = np.array([0.010, 0.010, 0.0105]), np.array([0.034, 0.034, 0.036])
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, (0.013, 0.013, 0.0135), 0.36)
+        face, top, under = parts_of(w, p)
+        w.carbon(paint, top * (z > 10), x, z, 1.3, dark * 0.7, light * 0.8, rough=0.2, coat=1.0)
+        # gloss paint between the parts, satin toward the face
+        w.over(paint, under * (z > 24) * 1.0, (0.012, 0.012, 0.0125), rough=0.13)
+        d = s.read(back, x, z)
+        w.carbon(paint, np.clip(-d / 0.2, 0, 1) * under, x, z, 1.1, dark, light, rough=0.18, coat=1.0)
+        w.over(paint, np.clip(1 - np.abs(d + 0.4) / 0.4, 0, 1) * under * (x > -20), (0.42, 0.42, 0.43), rough=0.25, metal=0.9)
+        for g in (toe, heel):
+            q = s.read(g, x, z)
+            w.over(paint, np.clip(-q / 0.2, 0, 1) * under, (0.016, 0.016, 0.017), rough=0.3, metal=0.4)
+            slant = (z * 0.86 + x * 0.5) / 3.3 % 1
+            rib = np.clip((0.26 - np.abs(slant - 0.5)) / 0.08, 0, 1)
+            w.over(paint, rib * np.clip((-q - 1.4) / 0.2, 0, 1) * under, (0.075, 0.075, 0.078), rough=0.28, metal=0.7, height=0.25)
+        w.over(paint, np.clip(-s.read(pocket, x, z) / 0.2, 0, 1) * under, (0.008, 0.008, 0.008), rough=0.4)
+        w.over(paint, np.clip(1 - np.abs(s.read(chip, x, z) + 0.4) / 0.35, 0, 1) * under, (0.50, 0.50, 0.50), rough=0.25, metal=0.9)
+        w.over(paint, np.clip((-s.read(chip, x, z) - 0.8) / 0.15, 0, 1) * under, (0.20, 0.20, 0.205), rough=0.3, metal=0.8)
+        for at, r in bolts:
+            bolt_on(w, paint, x, z, under, at, r, ring=(0.015, 0.015, 0.016), face=(0.035, 0.035, 0.036), text=False)
+            edge = np.clip(1 - np.abs(np.hypot(x - at[0], z - at[1]) - r + 0.3) / 0.35, 0, 1) * under
+            w.over(paint, edge, (0.62, 0.62, 0.61), rough=0.35, metal=0.2)
+        bolt_on(w, paint, x, z, under, (-38.5, 21), 3.3, ring=(0.55, 0.55, 0.54), face=(0.62, 0.62, 0.61), text=False)
+        w.over(paint, white.read(W, x, z) * under, (0.80, 0.80, 0.79), rough=0.35)
+        w.over(paint, small.read(S, x, z) * under, (0.60, 0.60, 0.59), rough=0.4)
+        w.over(paint, gold.read(G, x, z) * under, (0.62, 0.47, 0.31), rough=0.3, metal=0.7)
+        f = y - 31
+        w.over(paint, face * 1.0, (0.020, 0.020, 0.021), rough=0.38, metal=0.6)
+        w.over(paint, np.clip((21 - np.abs(x)) / 0.2, 0, 1) * face, (0.034, 0.034, 0.035), rough=0.34 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.8)
+        score(w, paint, face, x, f, 21, 7, 5.4, 18, (0.55, 0.55, 0.54), tall=0.28, start=1.0, shorten=2.0)
+        return paint
+    w.finish("optm-ls", field, look, out)
+
+
 HEADS = {"qi4d": qi4d, "gts3": gts3, "qi4d-fairway": qi4d_fairway, "quantum-hybrid": quantum_hybrid,
-         "g440k": g440k, "zxi-rkt": zxi_rkt, "jpx-one": jpx_one, "quantum-max": quantum_max}
+         "g440k": g440k, "zxi-rkt": zxi_rkt, "jpx-one": jpx_one, "quantum-max": quantum_max,
+         "quantum-fairway": quantum_fairway, "g440-hybrid": g440_hybrid, "optm-ls": optm_ls}
 
 if __name__ == "__main__":
     # a folder, then the names to carve. all of them without any

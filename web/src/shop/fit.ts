@@ -124,6 +124,8 @@ export type Fitting = {
 };
 
 const place = (v: number | undefined, [lo, hi]: readonly [number, number]) => (v === undefined ? null : v < lo ? 'low' : v > hi ? 'high' : 'in');
+// some irons only have a few of their clubs listed, and a set needs all of them
+const whole = (h: Head) => ['7', '8', '9', 'PW'].every((n) => h.options.some((o) => o.name === n));
 const pickHead = (list: Head[], brand: string) => list.find((h) => h.brand === brand) ?? list[0];
 
 // tour players swing a driver at 113 mph, a 6 iron at 92 and a 7 iron at 90 (trackman's averages, the same table the clubs in
@@ -155,7 +157,7 @@ export function fitPlayer(p: Player): Fitting {
   const smash = p.driverBall !== undefined && p.driverSpeed !== undefined ? p.driverBall / p.driverSpeed : null;
   const why: string[] = [];
   let type = /All round/;
-  if (slice) { type = /slice/; why.push(`Your miss goes ${p.miss}, and this head has its weight set to help with that.`); }
+  if (slice) { type = /slice/; why.push(`Your miss goes ${p.miss}, and the weight in this head can be set to help with that.`); }
   else if (spin === 'high') { type = /low spin/i; why.push(`${p.driverSpin} rpm is more spin than you want at your speed (${window.spin.join(' to ')}), so a low spin head.`); }
   else if (spin === 'low' || p.feel === 'help' || (smash !== null && smash < 1.4)) {
     type = /forgiving/;
@@ -190,7 +192,7 @@ export function fitPlayer(p: Player): Fitting {
   }
 
   // irons, with the length and lie from your body
-  const irons = headsOf('iron').filter((h) => (p.feel === 'help' ? /Chunky/ : p.feel === 'control' ? /Thin/ : /Clean/).test(h.type));
+  const irons = headsOf('iron').filter(whole).filter((h) => (p.feel === 'help' ? /Chunky/ : p.feel === 'control' ? /good ball strikers/ : /Clean/).test(h.type));
   const iron = pickHead(irons, p.brand);
   const body = p.height !== undefined && p.wrist !== undefined ? pingChart(p.height, p.wrist) : { longer: p.height === undefined ? 0 : lengthAt(p.height - 60 + 0.5), upright: 0 };
   const steel = shaftFor('iron', flex, v < 75 ? 65 : v < 85 ? 90 : v < 95 ? 104 : v < 105 ? 112 : 122);
@@ -204,7 +206,7 @@ export function fitPlayer(p: Player): Fitting {
     kind: 'iron', also: irons.filter((h) => h !== iron),
     builds: set.map(({ i }) => ({ ...startBuild('iron', iron), option: i, shaft: steel.shaft.id, flex: steel.flex, ...hold, ...body })),
     why: [
-      p.feel === 'help' ? 'A wide, chunky iron, since you asked for help.' : p.feel === 'control' ? 'A thin iron, since you asked for control. It gives less back when you miss the middle.' : 'In between: a clean looking iron that still helps a bit.',
+      p.feel === 'help' ? 'A wide, chunky iron, since you asked for help.' : p.feel === 'control' ? 'A forged iron, since you asked for control. It gives less back when you miss the middle.' : 'In between: a clean looking iron that still helps a bit.',
       p.height === undefined ? 'Standard length and lie until you add your height and wrist to floor.' : p.wrist === undefined ? `Your height says ${long}. The lie needs your wrist to floor too.` : `Your height and wrist to floor say ${long} and ${bend}.`,
       `${steel.shaft.steel ? 'A steel' : 'A light graphite'} shaft of about ${steel.shaft.flexes[steel.flex].grams} g${steel.exact ? '' : ', the closest I have to your flex'}. The faster you swing, the heavier I go.`,
     ],

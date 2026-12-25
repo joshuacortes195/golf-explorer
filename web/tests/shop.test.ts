@@ -36,8 +36,8 @@ describe('putting a club together', () => {
   const head = (id: string) => HEADS.find((h) => h.id === id);
   it('starts on a 7 iron and adds up what it weighs', () => {
     expect(specsOf(startBuild('iron')).option.name).toBe('7');
-    const d = specsOf(startBuild('driver', head('ping-g440-max')));
-    expect(d.name).toBe('PING G440 MAX 10.5°');
+    const d = specsOf(startBuild('driver', head('ping-g440-k')));
+    expect(d.name).toBe('PING G440 K 10.5°');
     expect(d.total).toBeCloseTo(203 + d.flex.grams + 49.5, 6);
   });
   it('has a model file for every carved head', () => {
@@ -51,19 +51,19 @@ describe('putting a club together', () => {
     expect(specsOf(putter).name).toBe('Scotty Cameron Newport 2');
   });
   it('leaves the total out when nobody says what the head weighs', () => {
-    const b = startBuild('driver', HEADS.find((h) => h.id === 'callaway-elyte'));
+    const b = startBuild('driver', HEADS.find((h) => h.id === 'callaway-quantum'));
     expect(specsOf(b).total).toBe(null);
   });
   it('bends the lie on irons but not on a driver', () => {
     expect(specsOf({ ...startBuild('iron', head('ping-i240')), upright: 2 }).lie).toBe(64);
-    expect(specsOf({ ...startBuild('driver', head('ping-g440-max')), upright: 2 }).lie).toBe(58.5);
+    expect(specsOf({ ...startBuild('driver', head('ping-g440-k')), upright: 2 }).lie).toBe(58.5);
   });
   it('reads saved clubs back and survives broken ones', () => {
     const b = { ...startBuild('wedge'), longer: 0.5 };
     expect(readBuild(JSON.parse(JSON.stringify(b)))).toEqual(b);
     expect(readBuild({ head: 'nope' })).toBe(null);
     expect(readBuild(null)).toBe(null);
-    const odd = readBuild({ head: 'ping-g440-max', option: 99, shaft: 'dg', flex: -4, grip: 7, longer: 1e9 })!;
+    const odd = readBuild({ head: 'ping-g440-k', option: 99, shaft: 'dg', flex: -4, grip: 7, longer: 1e9 })!;
     expect(odd.longer).toBe(1.5);
     // a driver never ends up on an iron's shaft
     expect(partsOf(odd).shaft.kinds).toContain('driver');

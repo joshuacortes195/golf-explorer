@@ -31,7 +31,12 @@ The heads in `carve/` aren't built in Blender. Each one is carved out of a block
 python3 -m venv .venv && .venv/bin/pip install -r carve/requirements.txt
 .venv/bin/python carve/iron.py ../web/public/models/heads
 .venv/bin/python carve/wood.py ../web/public/models/heads
+.venv/bin/python carve/putter.py ../web/public/models/heads
 ```
+
+Add names to the end to carve only those, like `carve/wood.py OUT qi4d g440k`. Gloss heads keep their slope picture without any loss, since a squashed one shows up as stair steps in the reflections.
+
+I only had some sides of a few heads in pictures. The soles of the Quantum Max fairway, the G440 hybrid, the JPX One and the DF3 are kept plain and are partly my guess, and so is the face of the OPTM LS.
 
 The lettering uses fonts that come with macOS. Names are plain text, no logos.
 

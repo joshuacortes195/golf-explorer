@@ -290,7 +290,7 @@ def save(path, parts, move, extra=None):
             orm = tex(picture(pics["orm"], 82))
             mat["pbrMetallicRoughness"] = {"baseColorTexture": tex(picture(pics["color"], 86)), "metallicRoughnessTexture": orm}
             mat["occlusionTexture"] = orm
-            gloss = pics["orm"][..., 1].min() < 0.1
+            gloss = pics["orm"][..., 1].min() < 0.135
             mat["normalTexture"] = tex(picture(pics["normal"], 90 if gloss else 96, exact=bool(gloss)))
             if "coat" in pics:
                 mat["extensions"] = {"KHR_materials_clearcoat": {"clearcoatFactor": 1, "clearcoatRoughnessFactor": 0.05, "clearcoatTexture": tex(picture(pics["coat"], 75))}}

@@ -475,7 +475,155 @@ def quantum_iron(out):
     k.finish("quantum-iron", field, look, out)
 
 
-HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770, "rtz2": rtz2, "quantum-iron": quantum_iron}
+def p790(out):
+    k = Iron(blade=78, heel=27.5, toe=55.5, sole=20.5, top=5.0, loft=30, lie=62.5, offset=2.8)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # full at the bottom, a wide polished slope across the middle, then a flat brushed plate
+    slope = lambda x: 18.5 + 0.13 * (x - e)
+    strip = s.outline(rounded([(e + 13, 27.6), (e + 18, 23.9), (e + 50, 28.0), (e + 55, 32.6)], 0.5))
+
+    def back(x, y):
+        c = slope(x)
+        low = 15.5 - 0.12 * (y - 8)
+        top = 6.4 - 0.030 * (y - 30)
+        thick = top + (low - top) * ramp(c + 8.5, c - 1.0, y)
+        thick = thick - 0.5 * ramp(0.15, -0.3, s.read(strip, x, y))
+        return thick - 4.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_back=1.7)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("P\u00b7790", (e + 34.5, 28.0), 2.3, "Futura.ttc", turn=187, wide=1.6, index=2, track=0.05)
+    N = name.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.32)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.2
+        c = slope(x)
+        shine = np.clip(np.minimum((c + 7.4 - y) / 0.4, (y - c - 0.4) / 0.4), 0, 1) * rear * ramp(e + 4, e + 9, x) * (z > 3)
+        paint["rough"] += (0.11 - paint["rough"]) * shine
+        paint["color"] += (BRIGHT - paint["color"]) * shine[:, None] * 0.8
+        g = fill(s, strip, x, y) * rear * (z > 3)
+        paint["color"] += (np.array([0.24, 0.24, 0.245]) - paint["color"]) * g[:, None]
+        paint["rough"] += (0.34 - paint["rough"]) * g
+        k.engrave(paint, name.read(N, x, y) * rear, (0.012, 0.012, 0.013), depth=0.05)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (18.0, 8.8), r=2.6, dark=True)
+        return paint
+    k.finish("p790", field, look, out)
+
+
+def p7cb(out):
+    k = Iron(blade=77, heel=27, toe=54.5, sole=18.5, top=4.6, loft=33, lie=62.5, offset=2.2)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # one block of steel: a folded muscle, then two ribbed pockets with a bridge between them
+    fold = lambda x: 19.0 + 0.125 * (x - e)
+    cave = s.outline(rounded([(t - 6.4, 27), (t - 6.8, 44.5), (t - 14.5, 48.4), (e + 30, 34.6), (e + 9.5, 26.6), (e + 9.5, 23.4), (e + 16, 22.6), (e + 42, 26.2), (t - 17, 24.6)], [3, 7, 7, 10, 2, 2, 3, 3, 3]))
+    toe = s.outline(rounded([(t - 8.0, 28.4), (t - 8.4, 43.4), (t - 14.8, 46.6), (t - 27.5, 41.6), (t - 25.0, 29.4), (t - 16.6, 26.2)], [2, 5, 5, 0.8, 0.8, 1.5]))
+    heel = s.outline(rounded([(e + 11.4, 26.0), (e + 14.4, 24.2), (e + 26.0, 25.8), (e + 30.6, 33.6), (e + 26, 32.2)], [1, 1, 0.8, 0.8, 4]))
+
+    def back(x, y):
+        c = fold(x)
+        low = 13.6 - 0.15 * (y - 8)
+        # a crease runs the length of the muscle and catches the light
+        low = low + 0.8 * np.clip(1 - np.abs(y - c + 4.4) / 4.0, 0, 1)
+        thick = low - 3.6 * ramp(e + 22, e - 8, x)
+        thick = thick + (6.4 - 0.02 * (y - 20) - thick) * ramp(0.2, -1.7, s.read(cave, x, y))
+        for g in (toe, heel):
+            thick = thick - 1.0 * ramp(0.1, -0.6, s.read(g, x, y))
+        return thick
+    field, _ = k.carve(back, round_back=1.5)
+    name = Art((e - 5, 0), (t + 5, 60), 26).words("P\u00b77CB", (e + 33.5, 20.0), 2.5, "Futura.ttc", turn=187, wide=1.55, index=2, track=0.05)
+    N = name.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.30)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.3
+        for g in (toe, heel):
+            inside = np.clip((-s.read(g, x, y) - 0.7) / 0.15, 0, 1) * rear * (z > 2)
+            paint["height"] += 0.16 * np.clip(np.abs((y / 1.35) % 1 - 0.5) * 4 - 0.6, 0, 1) * inside
+            paint["color"] *= (1 - 0.30 * inside * (np.abs((y / 1.35) % 1 - 0.5) < 0.17))[:, None]
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        return paint
+    k.finish("p7cb", field, look, out)
+
+
+def blueprint_t(out):
+    k = Iron(blade=74, heel=26, toe=53.5, sole=17, top=4.0, loft=33, lie=62, offset=1.5)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # a small blade. the thick lower half has a bevel all round it and rolls into the thin top along one soft crease
+    waist = lambda x: 26.5 + 0.055 * (x - e)
+    tab = s.outline(np.array([(t - 7.0, 47.6), (t - 10.8, 45.2), (t - 34.5, 37.4), (t - 36.4, 40.6), (t - 14, 48.6)]))
+
+    def back(x, y):
+        c = waist(x)
+        low = 13.4 - 0.16 * (y - 8)
+        top = 6.6 - 0.10 * (y - c)
+        thick = top + (np.maximum(low, top) - top) * ramp(c + 3.6, c - 2.6, y)
+        bevel = -s.read(k.rimline, x, y)
+        thick = thick - 1.7 * ramp(6.6, 3.8, bevel) * ramp(c + 1, c - 7, y) * ramp(e + 2, e + 16, x)
+        return thick - 3.4 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_back=1.5)
+    name = Art((e - 5, 0), (t + 5, 60), 26).words("BLUEPRINT T", (t - 21.8, 42.9), 1.7, "Futura.ttc", turn=198, wide=1.35, index=2, track=0.03)
+    N = name.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.22)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.3
+        g = fill(s, tab, x, y) * rear * (z > 2)
+        paint["rough"] += (0.10 - paint["rough"]) * g
+        paint["height"] -= 0.05 * g
+        k.engrave(paint, name.read(N, x, y) * rear, (0.10, 0.10, 0.105), depth=0.05)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (16.5, 7.4), r=2.9)
+        return paint
+    k.finish("blueprint-t", field, look, out)
+
+
+def mg5(out):
+    k = Iron(blade=75, heel=31, toe=65, sole=22, top=3.6, loft=56, lie=64, offset=0.9, bounce=12, camber=1.7, wedge=True, step=0.36)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # the thick part stops at a slanted edge, with a scooped slash under it that narrows toward the heel
+    edge = lambda x: 18.0 + 0.40 * (x - e)
+    scoop = s.outline(rounded([(e + 9, 20.6), (e + 30, 26.6), (e + 52, 36.0), (e + 58, 40.6), (e + 40, 35.6), (e + 20, 27.0)], [1, 6, 4, 1.5, 6, 6]))
+
+    def back(x, y):
+        c = edge(x)
+        blade = 5.3 - 0.030 * (y - 20)
+        thick = 16.0 - 0.27 * (y - 8)
+        thick = blade + np.maximum(thick - blade, 0) * ramp(c + 3.0, c - 2.0, y)
+        thick = thick - 0.9 * ramp(0.4, -1.8, s.read(scoop, x, y))
+        return thick - 3.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_front=1.5, round_back=1.9, melt=15.0)
+    words = Art((e - 5, 0), (t + 5, 68), 26).words("MILLED GRIND", (e + 39, 43.0), 1.7, "Futura.ttc", turn=205, wide=1.4, index=0, track=0.08)
+    under = Art((e, -2), (t, 36), 26).words("56", (t - 13, 10.5), 4.4, "Futura.ttc", turn=180, wide=1.2, index=2)
+    small = Art((e, -2), (t, 36), 26).words("SB 12", (t - 13, 16.4), 1.9, "Futura.ttc", turn=180, wide=1.2, index=2)
+    M, U, B = (a.sheet(0.02) for a in (words, under, small))
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, grooves=17, low=5.6, pitch=3.15, sand=(e + 4, e + 56), rough=0.22)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.4
+        # fine cutter lines across the sole
+        sole = (n[:, 1] < -0.35) & (z > 1)
+        paint["height"] += 0.010 * np.sin((z + 0.004 * (x - e - 38) ** 2) * 2 * np.pi / 1.1) * sole
+        # the face is left raw, so it's a bit darker
+        raw = (n[:, 2] < -0.95) & (z < 0.6)
+        paint["color"] *= (1 - 0.18 * raw)[:, None]
+        k.engrave(paint, words.read(M, x, y) * rear, (0.20, 0.20, 0.205), depth=0.06)
+        k.engrave(paint, under.read(U, x, z) * sole, INK)
+        k.engrave(paint, small.read(B, x, z) * sole, (0.40, 0.012, 0.016))
+        return paint
+    k.finish("mg5", field, look, out)
+
+
+HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770, "rtz2": rtz2, "quantum-iron": quantum_iron,
+         "p790": p790, "p7cb": p7cb, "blueprint-t": blueprint_t, "mg5": mg5}
 
 if __name__ == "__main__":
     import sys

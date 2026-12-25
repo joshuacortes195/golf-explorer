@@ -205,8 +205,57 @@ def spider(out):
     k.finish("spider-tour-x", body, look, out)
 
 
+def df3(out):
+    k = Putter((-55, -2, -8), (55, 30, 100), lie=69, foot=(5.8, 33.0), top=44, step=0.42)
+    b, s = k.block, k.sheet
+    x2, z2 = np.broadcast_arrays(b.x[:, 0, :], b.z[:, 0, :])
+    read = lambda f: s.read(f, x2, z2)[:, None, :]
+    # a bar at the face, a waist, then a round body with a big hole through it
+    bar = s.outline(rounded([(-39.5, -3), (39.5, -3), (39.5, 1), (50, 11.5), (50, 17), (38, 19.5), (-38, 19.5), (-50, 17), (-50, 11.5), (-39.5, 1)], [1, 1, 1, 3, 2.5, 3, 3, 2.5, 3, 1]))
+    arc = [(46.5 * math.sin(a), 48.5 + 46.5 * math.cos(a)) for a in np.linspace(-1.15, 1.15, 40)]
+    body2 = s.outline(rounded([(-23, 10), (-21.5, 26), *arc, (21.5, 26), (23, 10)], [1, 9] + [0.5] * 40 + [9, 1]))
+    hole = np.hypot(b.x, b.z - 63.0) - 19.2
+    sole = 0.0012 * b.x ** 2 / 2 + 0.0016 * (b.z - 40) ** 2 / 2
+    face = -(b.z - b.y * LOFT)
+    tail = 15.5 - 0.055 * np.clip(b.z - 20, 0, None)
+    # a crescent step behind the hole
+    moon = np.hypot(b.x, b.z - 53.0)
+    tail = tail - 1.6 * ramp(33.4, 34.2, moon) * ramp(40, 52, b.z)
+    solid = join(slab(read(bar), b.y, sole, 24.0 - 0.10 * b.z, 0.9), slab(read(body2), b.y, sole, tail, 0.9), 5.0)
+    solid = both(solid, -hole, 1.0)
+    solid = both(solid, face, 0.5)
+    # the shaft goes straight into the waist on a small riser
+    solid = join(solid, rod(b.x, b.y, b.z, k.foot + k.up * 8, k.rim, 5.4, 4.9), 4.0)
+    art = lambda: Art((-55, -8), (55, 100), 16)
+    word = art().words("DF3", (0, 31), 5.4, "Futura.ttc", index=2, wide=1.2).words("L.A.B. GOLF", (0, 9), 2.6, "Futura.ttc", index=0, wide=1.2, track=0.08)
+    Wd = word.sheet(0.02)
+    spots = [(sx * a, c) for sx in (1, -1) for a, c in ((42, 10.5), (30.5, 10.5), (28, 53.5), (29.5, 71))]
+
+    def look(p, n, side):
+        x, y, z = p.T
+        # fine blasted black anodizing
+        paint = k.base(p, (0.020, 0.0195, 0.019), 0.46, 0.35)
+        paint["rough"] += 0.015 * grain.read(x + z, y + z, 0.2)
+        paint["height"] += 0.003 * grain.read(x + z * 0.7, y + z * 0.7, 0.16)
+        up = (n[:, 1] > 0.6) & (y > 14)
+        bar_line = (np.abs(z - 2.6) < 0.75) & (np.abs(x) < 19)
+        stem = (np.abs(x) < 0.75) & (z > 2.6) & (z < 20.5)
+        k.over(paint, (bar_line | stem) & up, (0.84, 0.84, 0.83), rough=0.45, metal=0, height=-0.06)
+        front = (z - y * LOFT < 0.25) & (y < 24)
+        paint["height"] += 0.010 * np.sin(y * 2 * np.pi / 1.1) * front
+        under = n[:, 1] < -0.6
+        k.over(paint, word.read(Wd, x, z) * under, (0.70, 0.70, 0.70), rough=0.4, metal=0)
+        for at in spots:
+            r, t = np.hypot(x - at[0], z - at[1]), np.arctan2(z - at[1], x - at[0])
+            k.over(paint, np.clip((5.2 - r) / 0.12, 0, 1) * under, (0.62, 0.62, 0.62), rough=0.2, metal=1)
+            k.over(paint, np.clip(1 - np.abs(r - 5.2) / 0.25, 0, 1) * under, (0.01, 0.01, 0.01), rough=0.6, metal=0, height=-0.2)
+            k.over(paint, np.clip((1.7 + 0.35 * np.cos(6 * t) - r) / 0.12, 0, 1) * under, (0.004, 0.004, 0.004), rough=0.8, metal=0, height=-0.5)
+        return paint
+    k.finish("df3", solid, look, out)
+
+
 FONT = "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc"
-HEADS = {"newport2": newport2, "spider-tour-x": spider}
+HEADS = {"newport2": newport2, "spider-tour-x": spider, "df3": df3}
 
 if __name__ == "__main__":
     # a folder, then the names to carve. all of them without any
