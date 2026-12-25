@@ -105,6 +105,7 @@ export function hazardsOf(land: Land, hole: Hole, all: readonly Hole[]): Hazard[
   const spot = (k: number): XZ => [(i0 + (k % w) + 0.5 - s.cols / 2) * s.cell, (j0 + Math.floor(k / w) + 0.5 - s.rows / 2) * s.cell];
   const what = (k: number) => data[(j0 + Math.floor(k / w)) * s.cols + i0 + (k % w)];
   const others = all.filter((o) => o !== hole);
+  const mid = middleOf(hole.green), wide = Math.max(...hole.green.map((p) => dist(p, mid))) + 25;
   const found: Hazard[] = [];
 
   for (let start = 0; start < w * h; start++) {
@@ -127,8 +128,8 @@ export function hazardsOf(land: Land, hole: Hole, all: readonly Hole[]): Hazard[
         if (!seen[n]) { seen[n] = 1; patch.push(n); }
       }
       // only the part near the hole counts, a lake or the sea can go on for miles
-      const near = besideLine(p, line).far;
-      if (near > WIDE[kind] && toShape(p, hole.green) > 25) continue;
+      // measuring to the green's outline is slow, so spots nowhere near it get skipped first
+      if (besideLine(p, line).far > WIDE[kind] && (dist(p, mid) > wide || toShape(p, hole.green) > 25)) continue;
       size++; x += p[0]; z += p[1];
       if (edge) rim.push(p);
     }

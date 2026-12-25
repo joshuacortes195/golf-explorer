@@ -73,8 +73,8 @@ def test_finished_course(cid):
     assert files.problems(COURSES / cid) == []
     c = json.loads((COURSES / cid / "course.json").read_text())
     assert len(c["holes"]) == 18
-    # hole lines should be about as long as holes really are
+    # hole lines should be about as long as holes really are. chambers bay has a par 4 of 530 yards from the back
     for h in c["holes"]:
         d = np.hypot(*np.diff(np.array(h["line"]), axis=0).T).sum()
-        low, high = {3: (70, 260), 4: (220, 480), 5: (380, 620)}[h["par"]]
+        low, high = {3: (70, 260), 4: (220, 500), 5: (380, 620)}[h["par"]]
         assert low < d < high, (cid, h["number"], d)

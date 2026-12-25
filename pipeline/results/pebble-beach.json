@@ -1,0 +1,212 @@
+{
+ "id": "pebble-beach",
+ "survey": {
+  "dataset": "CA_FEMA_Z4_B1_2018",
+  "box": [
+   "CA_FEMA_Z4_B1_2018",
+   594896,
+   4047064,
+   2120,
+   1760
+  ],
+  "tiles": 527,
+  "megabytes": 112.8,
+  "classes": {
+   "1": 7626644,
+   "2": 5626168,
+   "7": 1608,
+   "9": 2434238,
+   "10": 8755,
+   "18": 122
+  },
+  "days": {
+   "2018-03-19": 15229206,
+   "2018-04-09": 466599
+  }
+ },
+ "mapSlide": {
+  "east": 2.0,
+  "south": 0.0,
+  "scoreAtBest": 0.0747,
+  "scoreAtZero": 0.0514,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 263086,
+   "rmse": 0.0738,
+   "bias": -0.0005,
+   "medianAbs": 0.0158,
+   "p95Abs": 0.1062
+  },
+  "course": {
+   "points": 104914,
+   "rmse": 0.0447,
+   "bias": -0.0005,
+   "medianAbs": 0.0124,
+   "p95Abs": 0.0518
+  },
+  "green": {
+   "points": 1715,
+   "rmse": 0.0148,
+   "bias": 0.0013,
+   "medianAbs": 0.0096,
+   "p95Abs": 0.0297
+  },
+  "fairway": {
+   "points": 23011,
+   "rmse": 0.017,
+   "bias": -0.0,
+   "medianAbs": 0.0103,
+   "p95Abs": 0.0335
+  },
+  "bunker": {
+   "points": 4384,
+   "rmse": 0.0507,
+   "bias": 0.0104,
+   "medianAbs": 0.0177,
+   "p95Abs": 0.0971
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 1328,
+   "rmsDifference": 0.0156,
+   "sigmaPerLine": 0.0103
+  },
+  "fairway": {
+   "cells": 24959,
+   "rmsDifference": 0.0173,
+   "sigmaPerLine": 0.0115
+  }
+ },
+ "typicalSigma": {
+  "course": 0.0096,
+  "green": 0.0091,
+  "fairway": 0.0091
+ },
+ "scatterOnlySigma": {
+  "course": 0.0051,
+  "green": 0.004,
+  "fairway": 0.0041
+ },
+ "filledIn": {
+  "everywhere": 0.471,
+  "course": 0.0187,
+  "green": 0.0001
+ },
+ "seaLevel": 1.2999999523162842,
+ "far": {
+  "modelMinusCourseMedian": -0.032,
+  "modelMinusCourseMedianAbs": 0.215,
+  "comparedSpots": 5031,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.359,
+  "seamBetweenCornersP95": 0.69,
+  "seamBetweenCornersMax": 4.289,
+  "landShare": {
+   "open": 0.3221,
+   "trees": 0.164,
+   "built": 0.1714,
+   "water": 0.3424
+  }
+ },
+ "groundPointsPerM2": 3.98,
+ "trees": 12140,
+ "surfaceShare": {
+  "rough": 0.1012,
+  "fairway": 0.0289,
+  "green": 0.0022,
+  "tee": 0.0019,
+  "bunker": 0.0061,
+  "water": 0.406,
+  "path": 0.0061,
+  "woods": 0.0018,
+  "outside": 0.4459
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 2.31,
+   "middleOfGreen": 3.41
+  },
+  "2": {
+   "pin": 2.57,
+   "middleOfGreen": 2.51
+  },
+  "3": {
+   "pin": 0.85,
+   "middleOfGreen": 0.97
+  },
+  "4": {
+   "pin": 2.69,
+   "middleOfGreen": 3.91
+  },
+  "5": {
+   "pin": 1.39,
+   "middleOfGreen": 3.35
+  },
+  "6": {
+   "pin": 1.1,
+   "middleOfGreen": 1.95
+  },
+  "7": {
+   "pin": 0.92,
+   "middleOfGreen": 0.94
+  },
+  "8": {
+   "pin": 2.12,
+   "middleOfGreen": 2.91
+  },
+  "9": {
+   "pin": 2.89,
+   "middleOfGreen": 3.59
+  },
+  "10": {
+   "pin": 2.4,
+   "middleOfGreen": 2.55
+  },
+  "11": {
+   "pin": 3.9,
+   "middleOfGreen": 4.26
+  },
+  "12": {
+   "pin": 1.16,
+   "middleOfGreen": 1.83
+  },
+  "13": {
+   "pin": 2.26,
+   "middleOfGreen": 3.87
+  },
+  "14": {
+   "pin": 1.47,
+   "middleOfGreen": 2.31
+  },
+  "15": {
+   "pin": 1.92,
+   "middleOfGreen": 3.36
+  },
+  "16": {
+   "pin": 2.77,
+   "middleOfGreen": 4.53
+  },
+  "17": {
+   "pin": 1.38,
+   "middleOfGreen": 6.47
+  },
+  "18": {
+   "pin": 1.32,
+   "middleOfGreen": 1.41
+  }
+ },
+ "bytes": {
+  "course.json": 14284,
+  "error.bin": 934741,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 7470162,
+  "surface.bin": 14924800,
+  "trees.bin": 242800
+ },
+ "problems": []
+}

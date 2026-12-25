@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CourseEntry, CourseInfo, Hole, XZ } from '../src/course/format.ts';
+import { isRebuilt, REBUILT } from '../src/course/rebuilt.ts';
 import { besideLine, greenFrom, hazardsFrom, hazardsOf, inside, middleOf, readGreen, slopeAt, tiltWords } from '../src/course/guide.ts';
 import { Land } from '../src/course/land.ts';
 import { Surface } from '../src/physics/ground.ts';
@@ -102,6 +103,14 @@ describe('the green', () => {
 // the real courses, checked for numbers that couldn't be right
 const root = new URL('../public/courses/', import.meta.url);
 const list = existsSync(new URL('index.json', root)) ? (JSON.parse(readFileSync(new URL('index.json', root), 'utf8')) as CourseEntry[]) : [];
+it.skipIf(!list.length)('only calls a green rebuilt on a course and hole that exist', () => {
+  for (const [id, { holes, from }] of Object.entries(REBUILT)) {
+    expect(list.some((c) => c.id === id), id).toBe(true);
+    for (const n of holes) { expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(18); expect(isRebuilt(id, n)).toBe(true); }
+    expect(from.length).toBeGreaterThan(0);
+  }
+  expect(isRebuilt('pebble-beach', 7)).toBe(false);
+});
 describe.skipIf(!list.length).each(list)('the guide on $name', ({ id }) => {
   const read = (f: string) => { const b = readFileSync(new URL(`${id}/${f}`, root)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
   const info = JSON.parse(readFileSync(new URL(`${id}/course.json`, root), 'utf8')) as CourseInfo;

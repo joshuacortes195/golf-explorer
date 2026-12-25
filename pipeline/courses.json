@@ -27,5 +27,39 @@
   "holeTag": "Rancho Park",
   "bbox": [34.0383, -118.42, 34.0499, -118.4056],
   "dataset": "CA_LosAngeles_1_B23"
+ },
+ {
+  "id": "pebble-beach",
+  "name": "Pebble Beach Golf Links",
+  "place": "Pebble Beach, California",
+  "match": "Pebble Beach Golf",
+  "bbox": [36.5566, -121.9512, 36.5720, -121.9278],
+  "tideStation": 9413450,
+  "dataset": "CA_FEMA_Z4_B1_2018"
+ },
+ {
+  "id": "chambers-bay",
+  "name": "Chambers Bay",
+  "place": "University Place, Washington",
+  "match": "Chambers Bay",
+  "bbox": [47.1997, -122.5826, 47.2135, -122.5681],
+  "tideStation": 9446484,
+  "dataset": "WA_PierceCounty_1_2020"
+ },
+ {
+  "id": "oak-quarry",
+  "name": "Oak Quarry Golf Club",
+  "place": "Jurupa Valley, California",
+  "match": "Oak Quarry",
+  "bbox": [34.0171, -117.4404, 34.0351, -117.4237],
+  "dataset": "USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019"
+ },
+ {
+  "id": "goose-creek",
+  "name": "Goose Creek Golf Club",
+  "place": "Jurupa Valley, California",
+  "match": "Goose Creek",
+  "bbox": [33.9573, -117.5374, 33.9691, -117.5232],
+  "dataset": "USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019"
  }
 ]

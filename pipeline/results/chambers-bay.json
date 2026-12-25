@@ -1,0 +1,212 @@
+{
+ "id": "chambers-bay",
+ "survey": {
+  "dataset": "WA_PierceCounty_1_2020",
+  "box": [
+   "WA_PierceCounty_1_2020",
+   532160,
+   5228211,
+   1120,
+   1560
+  ],
+  "tiles": 697,
+  "megabytes": 187.2,
+  "classes": {
+   "1": 12239589,
+   "2": 10663969,
+   "7": 884518,
+   "9": 29300,
+   "17": 2671,
+   "18": 490770,
+   "20": 1115
+  },
+  "days": {
+   "2020-04-10": 22936644
+  }
+ },
+ "mapSlide": {
+  "east": 1.0,
+  "south": 0.5,
+  "scoreAtBest": 0.265,
+  "scoreAtZero": 0.242,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 512685,
+   "rmse": 0.0297,
+   "bias": -0.0001,
+   "medianAbs": 0.0104,
+   "p95Abs": 0.0582
+  },
+  "course": {
+   "points": 329324,
+   "rmse": 0.0258,
+   "bias": 0.0,
+   "medianAbs": 0.0098,
+   "p95Abs": 0.0547
+  },
+  "green": {
+   "points": 7836,
+   "rmse": 0.0095,
+   "bias": 0.0005,
+   "medianAbs": 0.006,
+   "p95Abs": 0.0182
+  },
+  "fairway": {
+   "points": 97858,
+   "rmse": 0.0112,
+   "bias": 0.0001,
+   "medianAbs": 0.0063,
+   "p95Abs": 0.0201
+  },
+  "bunker": {
+   "points": 22691,
+   "rmse": 0.0262,
+   "bias": 0.007,
+   "medianAbs": 0.0103,
+   "p95Abs": 0.056
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 17395,
+   "rmsDifference": 0.0052,
+   "sigmaPerLine": 0.0013
+  },
+  "fairway": {
+   "cells": 232333,
+   "rmsDifference": 0.0052,
+   "sigmaPerLine": 0.0
+  }
+ },
+ "typicalSigma": {
+  "course": 0.0033,
+  "green": 0.0021,
+  "fairway": 0.0021
+ },
+ "scatterOnlySigma": {
+  "course": 0.0033,
+  "green": 0.0021,
+  "fairway": 0.0021
+ },
+ "filledIn": {
+  "everywhere": 0.1313,
+  "course": 0.0016,
+  "green": 0.0
+ },
+ "seaLevel": -0.4269999861717224,
+ "far": {
+  "modelMinusCourseMedian": 0.093,
+  "modelMinusCourseMedianAbs": 0.954,
+  "comparedSpots": 3875,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.233,
+  "seamBetweenCornersP95": 0.49,
+  "seamBetweenCornersMax": 2.113,
+  "landShare": {
+   "open": 0.1125,
+   "trees": 0.0885,
+   "built": 0.3879,
+   "water": 0.4111
+  }
+ },
+ "groundPointsPerM2": 7.43,
+ "trees": 1880,
+ "surfaceShare": {
+  "rough": 0.305,
+  "fairway": 0.1482,
+  "green": 0.0121,
+  "tee": 0.0065,
+  "bunker": 0.037,
+  "water": 0.1161,
+  "path": 0.0097,
+  "woods": 0.0,
+  "outside": 0.3653
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 0.9,
+   "middleOfGreen": 2.92
+  },
+  "2": {
+   "pin": 0.8,
+   "middleOfGreen": 2.39
+  },
+  "3": {
+   "pin": 1.32,
+   "middleOfGreen": 7.42
+  },
+  "4": {
+   "pin": 1.15,
+   "middleOfGreen": 3.42
+  },
+  "5": {
+   "pin": 0.85,
+   "middleOfGreen": 4.0
+  },
+  "6": {
+   "pin": 1.2,
+   "middleOfGreen": 2.61
+  },
+  "7": {
+   "pin": 1.67,
+   "middleOfGreen": 5.62
+  },
+  "8": {
+   "pin": 1.42,
+   "middleOfGreen": 2.17
+  },
+  "9": {
+   "pin": 1.29,
+   "middleOfGreen": 4.09
+  },
+  "10": {
+   "pin": 0.98,
+   "middleOfGreen": 2.47
+  },
+  "11": {
+   "pin": 1.37,
+   "middleOfGreen": 4.51
+  },
+  "12": {
+   "pin": 1.09,
+   "middleOfGreen": 10.42
+  },
+  "13": {
+   "pin": 0.93,
+   "middleOfGreen": 6.16
+  },
+  "14": {
+   "pin": 0.62,
+   "middleOfGreen": 2.95
+  },
+  "15": {
+   "pin": 0.92,
+   "middleOfGreen": 2.84
+  },
+  "16": {
+   "pin": 1.05,
+   "middleOfGreen": 2.24
+  },
+  "17": {
+   "pin": 1.2,
+   "middleOfGreen": 4.77
+  },
+  "18": {
+   "pin": 1.04,
+   "middleOfGreen": 6.07
+  }
+ },
+ "bytes": {
+  "course.json": 14729,
+  "error.bin": 438141,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 3499762,
+  "surface.bin": 6988800,
+  "trees.bin": 37600
+ },
+ "problems": []
+}

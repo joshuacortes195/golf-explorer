@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { tiltWords, type HazardAt } from '../course/guide.ts';
 import type { Game } from '../game/game.ts';
+import { isRebuilt } from '../course/rebuilt.ts';
 import { useGame } from '../game/store.ts';
 import { short } from '../game/words.ts';
 import { YARD } from '../physics/constants.ts';
 import { SLOPE_STOPS } from '../render/green.ts';
 
 const count = (m: number, yards: boolean) => Math.round(yards ? m / YARD : m);
-const NAMES = { left: 'Left', right: 'Right', across: 'Across' } as const;
-const nameOf = (h: HazardAt) => (h.kind === 'water' ? (h.side === 'across' ? 'Water in front' : `Water ${h.side}`) : `${NAMES[h.side]} ${h.byGreen ? 'greenside ' : ''}bunker`);
+const NAMES = { left: 'Left', right: 'Right' } as const;
+const nameOf = (h: HazardAt) => (h.kind === 'water' ? (h.side === 'across' ? 'Water in front' : `Water ${h.side}`) : h.side === 'across' ? (h.byGreen ? 'Greenside bunker' : 'Bunker in the middle') : `${NAMES[h.side]} ${h.byGreen ? 'greenside ' : ''}bunker`);
 
 // the yardage card: front, middle and back of the green, then everything in the way with how far to reach it and to clear it
 export function Yardages({ game }: { game: Game }) {
@@ -55,6 +56,7 @@ export function GreenCard() {
   const yards = useGame((s) => s.yards);
   const spot = useGame((s) => s.spot);
   const year = useGame((s) => (s.made ? null : s.course?.lidar.year));
+  const old = useGame((s) => !s.made && isRebuilt(s.course?.id, s.course?.holes[s.hole]?.number ?? 0));
   if (!read) return null;
   const size = (m: number) => `${count(m, yards)} ${yards ? 'yd' : 'm'}`;
   return (
@@ -66,7 +68,8 @@ export function GreenCard() {
         <div><dt>High to low</dt><dd>{short(read.drop, yards)}</dd></div>
         <div><dt>Size</dt><dd>{size(read.deep)} deep, {size(read.wide)} wide</dd></div>
       </dl>
-      {year && <p className="quiet">Measured in {year}. A green rebuilt since then won't match.</p>}
+      {old ? <p className="warn">This green was redone after it was measured in {year}, so these slopes are out of date.</p>
+        : year && <p className="quiet">Measured in {year}. A green rebuilt since then won't match.</p>}
       <div className="slope-key">
         <span className="slope-ramp" style={{ background: `linear-gradient(90deg, ${SLOPE_STOPS.map(([s, c]) => `${c} ${(s / SLOPE_STOPS[SLOPE_STOPS.length - 1][0]) * 100}%`).join(', ')})` }} />
         <span className="ramp-ends"><span>flat</span><span>3%</span><span>6% or more</span></span>

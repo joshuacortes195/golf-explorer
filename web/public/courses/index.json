@@ -1,8 +1,28 @@
 [
  {
+  "id": "chambers-bay",
+  "name": "Chambers Bay",
+  "place": "University Place, Washington"
+ },
+ {
+  "id": "goose-creek",
+  "name": "Goose Creek Golf Club",
+  "place": "Jurupa Valley, California"
+ },
+ {
   "id": "los-verdes",
   "name": "Los Verdes Golf Course",
   "place": "Rancho Palos Verdes, California"
+ },
+ {
+  "id": "oak-quarry",
+  "name": "Oak Quarry Golf Club",
+  "place": "Jurupa Valley, California"
+ },
+ {
+  "id": "pebble-beach",
+  "name": "Pebble Beach Golf Links",
+  "place": "Pebble Beach, California"
  },
  {
   "id": "rancho-park",

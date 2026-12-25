@@ -1,0 +1,212 @@
+{
+ "id": "oak-quarry",
+ "survey": {
+  "dataset": "USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019",
+  "box": [
+   "USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019",
+   460113,
+   3765134,
+   1560,
+   2040
+  ],
+  "tiles": 454,
+  "megabytes": 89.2,
+  "classes": {
+   "1": 5751827,
+   "2": 9054905,
+   "7": 2967,
+   "9": 12435,
+   "18": 5,
+   "20": 588
+  },
+  "days": {
+   "2018-07-21": 833914,
+   "2018-07-23": 13985841
+  }
+ },
+ "mapSlide": {
+  "east": 0.5,
+  "south": 0.5,
+  "scoreAtBest": 0.198,
+  "scoreAtZero": 0.1899,
+  "applied": true
+ },
+ "heldOut": {
+  "everywhere": {
+   "points": 431609,
+   "rmse": 0.0751,
+   "bias": -0.0007,
+   "medianAbs": 0.0198,
+   "p95Abs": 0.1137
+  },
+  "course": {
+   "points": 140284,
+   "rmse": 0.0975,
+   "bias": -0.0007,
+   "medianAbs": 0.0158,
+   "p95Abs": 0.1142
+  },
+  "green": {
+   "points": 1631,
+   "rmse": 0.0129,
+   "bias": 0.0008,
+   "medianAbs": 0.0084,
+   "p95Abs": 0.0257
+  },
+  "fairway": {
+   "points": 25696,
+   "rmse": 0.0147,
+   "bias": 0.0003,
+   "medianAbs": 0.0095,
+   "p95Abs": 0.0279
+  },
+  "bunker": {
+   "points": 2224,
+   "rmse": 0.0385,
+   "bias": 0.0109,
+   "medianAbs": 0.015,
+   "p95Abs": 0.0834
+  }
+ },
+ "lineAgainstLine": {
+  "green": {
+   "cells": 3210,
+   "rmsDifference": 0.0125,
+   "sigmaPerLine": 0.0071
+  },
+  "fairway": {
+   "cells": 49938,
+   "rmsDifference": 0.0159,
+   "sigmaPerLine": 0.0099
+  }
+ },
+ "typicalSigma": {
+  "course": 0.0131,
+  "green": 0.0086,
+  "fairway": 0.0085
+ },
+ "scatterOnlySigma": {
+  "course": 0.0099,
+  "green": 0.0041,
+  "fairway": 0.0043
+ },
+ "filledIn": {
+  "everywhere": 0.0354,
+  "course": 0.0216,
+  "green": 0.0
+ },
+ "seaLevel": null,
+ "far": {
+  "modelMinusCourseMedian": -0.073,
+  "modelMinusCourseMedianAbs": 0.308,
+  "comparedSpots": 7862,
+  "seamAtSharedCorners": 0.0,
+  "seamBetweenCornersRms": 0.512,
+  "seamBetweenCornersP95": 1.043,
+  "seamBetweenCornersMax": 5.131,
+  "landShare": {
+   "open": 0.5892,
+   "trees": 0.0,
+   "built": 0.4107,
+   "water": 0.0002
+  }
+ },
+ "groundPointsPerM2": 2.8,
+ "trees": 6313,
+ "surfaceShare": {
+  "rough": 0.2419,
+  "fairway": 0.0442,
+  "green": 0.0029,
+  "tee": 0.0025,
+  "bunker": 0.004,
+  "water": 0.0091,
+  "path": 0.0077,
+  "woods": 0.0,
+  "outside": 0.6878
+ },
+ "holeNotes": [],
+ "pinSlope": {
+  "1": {
+   "pin": 1.15,
+   "middleOfGreen": 3.77
+  },
+  "2": {
+   "pin": 0.95,
+   "middleOfGreen": 4.92
+  },
+  "3": {
+   "pin": 1.13,
+   "middleOfGreen": 1.31
+  },
+  "4": {
+   "pin": 0.65,
+   "middleOfGreen": 2.21
+  },
+  "5": {
+   "pin": 0.92,
+   "middleOfGreen": 9.38
+  },
+  "6": {
+   "pin": 0.66,
+   "middleOfGreen": 0.81
+  },
+  "7": {
+   "pin": 1.11,
+   "middleOfGreen": 5.27
+  },
+  "8": {
+   "pin": 0.84,
+   "middleOfGreen": 1.21
+  },
+  "9": {
+   "pin": 0.95,
+   "middleOfGreen": 0.94
+  },
+  "10": {
+   "pin": 1.04,
+   "middleOfGreen": 1.45
+  },
+  "11": {
+   "pin": 0.75,
+   "middleOfGreen": 1.69
+  },
+  "12": {
+   "pin": 1.4,
+   "middleOfGreen": 2.56
+  },
+  "13": {
+   "pin": 1.21,
+   "middleOfGreen": 3.34
+  },
+  "14": {
+   "pin": 0.6,
+   "middleOfGreen": 1.63
+  },
+  "15": {
+   "pin": 0.54,
+   "middleOfGreen": 5.76
+  },
+  "16": {
+   "pin": 1.15,
+   "middleOfGreen": 2.13
+  },
+  "17": {
+   "pin": 0.71,
+   "middleOfGreen": 3.36
+  },
+  "18": {
+   "pin": 1.11,
+   "middleOfGreen": 4.99
+  }
+ },
+ "bytes": {
+  "course.json": 16042,
+  "error.bin": 797401,
+  "far.bin": 181202,
+  "farland.bin": 90000,
+  "height.bin": 6372002,
+  "surface.bin": 12729600,
+  "trees.bin": 126260
+ },
+ "problems": []
+}
