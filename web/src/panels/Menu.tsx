@@ -3,6 +3,9 @@ import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
 import { Icon } from './icons.tsx';
 
+// "Pebble Beach Golf Links" is plenty as "Pebble Beach" in a small box, the whole name is right under the list
+const short = (name: string) => name.replace(/ Golf (Course|Club|Links)$| Course$/, '');
+
 // the first screen: pick a course, then open its guide, fly it or play it
 export function Menu({ game }: { game: Game }) {
   const courses = useGame((s) => s.courses);
@@ -30,8 +33,8 @@ export function Menu({ game }: { game: Game }) {
             {courses.map((c) => (
               <li key={c.id}>
                 <button type="button" aria-pressed={c.id === course.id} onClick={() => { if (c.id !== course.id) void game.load(c.id); }}>
-                  <strong>{c.name}</strong>
-                  <span>{c.place}</span>
+                  <strong>{short(c.name)}</strong>
+                  <span>{c.place.replace('California', 'CA').replace('Washington', 'WA')}</span>
                 </button>
               </li>
             ))}
@@ -45,7 +48,7 @@ export function Menu({ game }: { game: Game }) {
           <button type="button" className="button solid" onClick={() => game.explore('orbit')}>Open the guide</button>
           <button type="button" className="button" onClick={() => game.explore('fly')}>Fly it</button>
           <button type="button" className="button" onClick={() => game.play()}>Play it</button>
-          <button type="button" className="button" onClick={() => game.openShop()}>Build a club</button>
+          <button type="button" className="button" onClick={() => game.openShop()}>Clubs and fitting</button>
           <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>
         </div>
       </div>

@@ -45,6 +45,10 @@ const num = (v: unknown, what: string): number => {
   return v;
 };
 
+// the famous ones go first, and the site opens on the first. anything not in here follows in the file's own order
+const ORDER = ['pebble-beach', 'torrey-pines-south', 'chambers-bay'];
+const rank = (id: string) => { const i = ORDER.indexOf(id); return i < 0 ? ORDER.length : i; };
+
 // the list of courses. an empty list when there's no file yet
 export async function listCourses(): Promise<CourseEntry[]> {
   try {
@@ -53,7 +57,7 @@ export async function listCourses(): Promise<CourseEntry[]> {
     if (!res.ok || !res.headers.get('content-type')?.includes('json')) return [];
     const list: unknown = await res.json();
     if (!Array.isArray(list)) return [];
-    return list.filter((c): c is CourseEntry => typeof c?.id === 'string' && typeof c?.name === 'string');
+    return list.filter((c): c is CourseEntry => typeof c?.id === 'string' && typeof c?.name === 'string').toSorted((a, b) => rank(a.id) - rank(b.id));
   } catch {
     return [];
   }

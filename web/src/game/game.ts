@@ -21,6 +21,9 @@ const PUTTER = BAG.length - 1;
 // a breath, so the loading screen can redraw before the next heavy step
 const pause = () => new Promise((r) => { setTimeout(r, 30); });
 
+// which hole goes behind the start screen, counting from 0. pebble's 7th and torrey's 4th are on the cliffs, chambers' 15th by the sea
+const COVER: Record<string, number> = { 'pebble-beach': 6, 'torrey-pines-south': 3, 'chambers-bay': 14 };
+
 // runs everything: loading, the views, playing a hole. panels call these, the stage draws the result
 export class Game {
   readonly stage: Stage;
@@ -172,8 +175,7 @@ export class Game {
       await this.stage.warmUp('driver');
       this.stage.measure();
       this.stage.hideBall();
-      rig.overlook(1.25);
-      rig.snap();
+      this.showOff(0);
       const falling = !!arrival && this.startArrival(arrival);
       setState({ progress: 1, screen: 'menu', mode: 'orbit', arriving: falling ? 'high' : null });
       this.stage.start();
@@ -181,6 +183,16 @@ export class Game {
     } catch (e) {
       setState({ problem: e instanceof Error ? e.message : 'something went wrong' });
     }
+  }
+
+  // the view behind the start screen: the course's best looking hole when i picked one, or else the hole you're on
+  private showOff(hole: number) {
+    const holes = this.course?.info.holes, best = holes?.[COVER[this.course!.info.id]];
+    if (best) this.stage.setHole(best);
+    this.stage.rig.overlook(1.25);
+    this.stage.rig.snap();
+    // the hole itself doesn't change, only what the camera looks at
+    if (best) this.stage.setHole(holes![hole]);
   }
 
   // sets up the fall through the clouds. the small background jobs wait until it's over, they'd make it stutter
@@ -482,8 +494,7 @@ export class Game {
     this.stage.hideBall();
     this.stage.showGreen(null);
     this.stage.showFrom(null);
-    this.stage.rig.overlook(1.25);
-    this.stage.rig.snap();
+    this.showOff(getState().hole);
     setState({ screen: 'menu', panel: null, mode: 'orbit', flying: false, busy: false, note: null });
   }
 
