@@ -13,7 +13,6 @@ export function Tags({ game }: { game: Game }) {
   const yards = useGame((s) => s.yards);
   const busy = useGame((s) => s.busy);
   const onPutt = useGame((s) => s.toPin < 25 && s.screen === 'play');
-  const flying = useGame((s) => s.mode === 'fly' && s.screen === 'explore');
 
   // hands the elements to the stage, it moves them every frame
   useEffect(() => {
@@ -28,7 +27,7 @@ export function Tags({ game }: { game: Game }) {
   const on = !bag && !onGreen && (screen === 'play' || screen === 'explore');
   return (
     <div className="tags" aria-hidden="true">
-      <div ref={pin} className="tag-at"><span className={`tag pin ${on && !onPutt ? '' : 'off'}`}>{flying ? 'Pin' : middle !== null ? `Green ${far(middle, yards)}` : far(toPin, yards)}</span></div>
+      <div ref={pin} className="tag-at"><span className={`tag pin ${on && !onPutt ? '' : 'off'}`}>{middle !== null ? `Green ${far(middle, yards)}` : far(toPin, yards)}</span></div>
       <div ref={land} className="tag-at"><span className={`tag carry ${on && screen === 'play' && !busy ? '' : 'off'}`}>{carry < 20 ? short(carry, yards) : far(carry, yards)} carry</span></div>
     </div>
   );

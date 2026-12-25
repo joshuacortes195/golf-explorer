@@ -3,7 +3,8 @@ import type { Course, Hole, XZ } from '../course/format.ts';
 import type { Land } from '../course/land.ts';
 import type { LandingZone } from '../physics/aim.ts';
 import type { PathPoint, Shot } from '../physics/shot.ts';
-import { buildSea, buildTown } from './around.ts';
+import { buildSea, buildReal, buildTown } from './around.ts';
+import { buildLandmarks } from './landmarks.ts';
 import { Grass } from './grass.ts';
 import { GreenView } from './green.ts';
 import type { Arrival } from '../game/arrival.ts';
@@ -15,6 +16,7 @@ import { loadModel } from './models.ts';
 import { Post } from './post.ts';
 import { Ribbon, SCREEN } from './ribbon.ts';
 import { Rig } from './rig.ts';
+import { teeColor } from '../course/tees.ts';
 import { SUN, bladeTexture, noiseTexture, retire, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
 import { Studio } from './studio.ts';
@@ -50,7 +52,7 @@ export class Stage {
   // little labels that float over things in the scene, moved every frame without going through react
   private tags: Partial<Record<Tag, HTMLElement | null>> = {};
   // the guide's labels, closest first. ones that would cover a closer one hide
-  private marks: { el: HTMLElement; at: THREE.Vector3; w: number }[] = [];
+  private marks: { el: HTMLElement; at: THREE.Vector3; w: number; mate: number }[] = [];
   // the slope map on the green, and the ring where the distances are measured from
   private readonly green = new GreenView();
   private readonly here: THREE.Mesh;
@@ -79,6 +81,8 @@ export class Stage {
   private readonly flags: { object: THREE.Object3D; at: THREE.Vector3 }[] = [];
   private readonly trail = new Ribbon(1400, 0xffffff, 2.2, { fade: true });
   private readonly aimLine = new Ribbon(400, 0xfff6dc, 1.6, { dash: 9 });
+  // from the tee to the spot you tapped
+  private readonly teeLine = new Ribbon(200, 0xffc94d, 1.8, { dash: 9 });
   private readonly ball = new THREE.Group();
   private readonly ballShadow: THREE.Mesh;
   private readonly peg = new THREE.Group();
@@ -152,7 +156,7 @@ export class Stage {
     this.here = new THREE.Mesh(new THREE.RingGeometry(0.62, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, toneMapped: false }));
     this.here.renderOrder = 21;
     this.here.visible = this.green.group.visible = false;
-    this.scene.add(this.here, this.green.group, this.around, this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.ball, this.ballShadow, this.club.group, this.peg);
+    this.scene.add(this.here, this.green.group, this.around, this.props, this.grass.mesh, this.trail.mesh, this.aimLine.mesh, this.teeLine.mesh, this.ball, this.ballShadow, this.club.group, this.peg);
     this.ball.visible = this.ballShadow.visible = this.peg.visible = false;
     void this.loadBall();
     window.addEventListener('resize', this.resize);
@@ -206,9 +210,17 @@ export class Stage {
     this.terrain = new Terrain(land, this.maps.error);
     this.trees = new Trees(this.renderer, land, this.phone);
     this.scene.add(this.terrain.mesh, this.trees.group);
-    this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); retire(o.material as THREE.ShaderMaterial); } });
+    this.around.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.LineSegments)) return;
+      o.geometry.dispose();
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      if (o.material instanceof THREE.ShaderMaterial) retire(o.material); else (o.material as THREE.Material).dispose();
+    });
     this.around.clear();
     if (land.sea !== null) this.around.add(buildSea(land.sea));
+    const built = land.course.things && buildReal(land, land.course.things.buildings);
+    if (built) this.around.add(built);
+    if (land.course.things) this.around.add(buildLandmarks(land, land.course.things.things));
     const town = buildTown(land, this.phone);
     if (town) this.around.add(town.mesh);
     // trees and houses darken the land around. a house counts as a round thing as tall and wide as it is
@@ -218,7 +230,6 @@ export class Stage {
     all.set(houses, trees.length);
     this.maps.shadeAround(all);
     this.rig.ground = (x, z) => groundY(land, x, z);
-    this.rig.canopy = (x, z, reach) => land.canopyTop(x, z, reach);
     await this.placeProps(course, land);
     this.applyLevel();
     this.shadowStale = true;
@@ -257,14 +268,23 @@ export class Stage {
       // two markers a few steps apart, square to the way you play
       const next = hole.line[1] ?? hole.pin;
       const a = Math.atan2(next[0] - hole.tee[0], -(next[1] - hole.tee[1]));
-      for (const s of [-1, 1]) {
-        const mx = hole.tee[0] + Math.cos(a) * s * 2.4 + Math.sin(a) * 0.35, mz = hole.tee[1] + Math.sin(a) * s * 2.4 - Math.cos(a) * 0.35;
-        const m = new THREE.Mesh(this.marker, this.white);
+      const sets = hole.tees && course.info.tees ? hole.tees.flatMap((t, i) => (t ? [{ at: t.at, paint: this.paintFor(course.info.tees![i].color) }] : [])) : [{ at: hole.tee, paint: this.white }];
+      for (const { at: tee, paint } of sets) for (const s of [-1, 1]) {
+        const mx = tee[0] + Math.cos(a) * s * 2.4 + Math.sin(a) * 0.35, mz = tee[1] + Math.sin(a) * s * 2.4 - Math.cos(a) * 0.35;
+        const m = new THREE.Mesh(this.marker, paint);
         m.position.set(mx, land.height(mx, mz) + 0.03, mz);
         m.layers.enable(1);
         this.props.add(m);
       }
     }
+  }
+
+  // one paint per tee color, kept for the next course
+  private readonly paints = new Map<string, THREE.MeshStandardMaterial>();
+  private paintFor(color: string) {
+    let p = this.paints.get(color);
+    if (!p) this.paints.set(color, p = new THREE.MeshStandardMaterial({ color: teeColor(color), roughness: 0.45 }));
+    return p;
   }
 
   // turns the flags with the wind and makes them flap harder the more it blows. way is where it blows to, clockwise from north
@@ -312,17 +332,22 @@ export class Stage {
   // the slope map on this hole's green, or none
   showGreen(hole: Hole | null) { if (this.land) this.green.show(this.land, hole, this.still); }
 
-  // the ring where you measure from, with a line over the ground to the flag
-  showFrom(from: XZ | null, to?: XZ) {
+  // the ring where you measure from, with a line over the ground to the flag and one back to the tee
+  showFrom(from: XZ | null, to?: XZ, tee?: XZ | null) {
     this.here.visible = !!from;
+    this.teeLine.set(from && tee && this.land ? this.overGround(tee, from, 120) : []);
+    if (!from || !tee) this.teeLine.show(0);
     if (!from || !to || !this.land) { this.showLine(null); return; }
     const { land } = this;
     this.here.position.set(from[0], land.height(...from) + 0.05, from[1]);
-    const n = 160;
-    this.showLine(Array.from({ length: n + 1 }, (_, i) => {
-      const x = from[0] + ((to[0] - from[0]) * i) / n, z = from[1] + ((to[1] - from[1]) * i) / n;
-      return [x, land.height(x, z) + 0.3, z] as const;
-    }));
+    this.showLine(this.overGround(from, to, 160));
+  }
+  // points just over the ground from one spot to another
+  private overGround(a: XZ, b: XZ, n: number): [number, number, number][] {
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const x = a[0] + ((b[0] - a[0]) * i) / n, z = a[1] + ((b[1] - a[1]) * i) / n;
+      return [x, this.land!.height(x, z) + 0.3, z];
+    });
   }
 
   // the landing ellipse, painted on the ground
@@ -615,8 +640,8 @@ export class Stage {
     try { this.arrival?.step(performance.now()); } catch { this.arrival?.stop('broken'); }
   }
 
-  setMarks(list: { el: HTMLElement; at: XZ }[]) {
-    this.marks = list.map(({ el, at }) => ({ el, at: new THREE.Vector3(at[0], (this.land?.height(...at) ?? 0) + 0.6, at[1]), w: el.firstElementChild?.clientWidth ?? 80 }));
+  setMarks(list: { el: HTMLElement; at: XZ; mate: number }[]) {
+    this.marks = list.map(({ el, at, mate }) => ({ el, mate, at: new THREE.Vector3(at[0], (this.land?.height(...at) ?? 0) + 0.6, at[1]), w: el.firstElementChild?.clientWidth ?? 80 }));
   }
   setTags(pin: HTMLElement | null, land: HTMLElement | null) { this.tags = { pin, land }; }
 
@@ -639,14 +664,25 @@ export class Stage {
     // the flag's own label goes first, the bunkers' make room for it
     const kept: { x: number; y: number; w: number }[] = [];
     const flag = this.tagAt.pin?.clone().project(this.rig.camera);
-    if (flag && flag.z < 1 && this.marks.length > 1) kept.push({ x: ((flag.x + 1) / 2) * SCREEN.x, y: ((1 - flag.y) / 2) * SCREEN.y, w: this.tags.pin?.firstElementChild?.clientWidth ?? 90 });
-    for (const { el, at, w } of this.marks) {
+    if (flag && flag.z < 1 && this.marks.length > 1) kept.push({ x: ((flag.x + 1) / 2) * SCREEN.x, y: ((1 - flag.y) / 2) * SCREEN.y - 22, w: this.tags.pin?.firstElementChild?.clientWidth ?? 90 });
+    const skip = new Set<number>();
+    for (const [i, { el, at, w, mate }] of this.marks.entries()) {
       const p = at.clone().project(this.rig.camera);
       const x = ((p.x + 1) / 2) * SCREEN.x, y = ((1 - p.y) / 2) * SCREEN.y;
-      const show = p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && !kept.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < 30);
+      // most labels hang above their spot, the ones on an edge sit right on it
+      const mid = el.firstElementChild?.classList.contains('edge') ? y : y - 22;
+      // the start and the end of a bunker are one label while they're too close together on the screen
+      if (mate >= 0) {
+        const q = this.marks[mate].at.clone().project(this.rig.camera);
+        const close = Math.hypot((q.x - p.x) * SCREEN.x, (q.y - p.y) * SCREEN.y) / 2 < 44;
+        el.classList.toggle('joined', close);
+        if (close) skip.add(mate);
+      }
+      const show = !skip.has(i) && p.z < 1 && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && !kept.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - mid) < 30);
       el.style.opacity = show ? '1' : '0';
+      el.classList.toggle('hid', !show);
       if (!show) continue;
-      kept.push({ x, y, w });
+      kept.push({ x, y: mid, w });
       el.style.transform = `translate(${x}px, ${y}px)`;
     }
   }
@@ -787,6 +823,7 @@ export class Stage {
     this.post.dispose();
     this.trail.dispose();
     this.aimLine.dispose();
+    this.teeLine.dispose();
     this.renderer.dispose();
   }
 }

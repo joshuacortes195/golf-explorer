@@ -7,6 +7,8 @@ export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), 
 // a blank picture to fill a slot until the real one is baked
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
 blank.needsUpdate = true;
+const blankPages = new THREE.DataArrayTexture(new Uint8Array(8), 1, 1, 2);
+blankPages.needsUpdate = true;
 
 // values every shader reads. one object, so changing a number here changes it for the ground, trees, grass and water at once
 export const shared = {
@@ -38,6 +40,9 @@ export const shared = {
   // slopes of the land around, and tree shadows there. aroundHalf is how far that shadow map reaches from the middle
   farSlope: { value: blank as THREE.Texture },
   farShade: { value: blank as THREE.Texture },
+  // the aerial photo: the course on the first page, the land around it on the second. photoOn is 0 without one
+  photoMap: { value: blankPages as THREE.DataArrayTexture },
+  photoOn: { value: 0 },
   aroundHalf: { value: new THREE.Vector2(1, 1) },
   // what's on the land around: r trees, g built up, b water
   farLand: { value: blank as THREE.Texture },

@@ -195,7 +195,7 @@ export function practiceCourse(): Course {
       seaLevel: sea,
     },
   };
-  return { info, heights, surface, error, trees: Float32Array.from(trees), far: { heights: farHeights, land: farLand }, made: true };
+  return { info, heights, surface, error, trees: Float32Array.from(trees), kinds: null, things: null, photos: null, far: { heights: farHeights, land: farLand }, made: true };
 }
 
 function smoothstep(a: number, b: number, x: number): number {

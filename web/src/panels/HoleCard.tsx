@@ -2,6 +2,7 @@ import { holeLength } from '../course/format.ts';
 import type { Game } from '../game/game.ts';
 import { setState, useGame } from '../game/store.ts';
 import { far, short, toPar } from '../game/words.ts';
+import { YARD } from '../physics/constants.ts';
 import { useEffect, useState } from 'react';
 import { Icon } from './icons.tsx';
 import { GreenCard, Yardages } from './Guide.tsx';
@@ -21,19 +22,22 @@ export function HoleCard({ game }: { game: Game }) {
   const lie = useGame((s) => s.lie);
   const holed = useGame((s) => s.holed);
   const hole = course?.holes[index];
+  const card = useGame((s) => s.course?.holes[s.hole]?.tees?.[s.tee]?.yards);
   if (!course || !hole) return null;
   const left = toPin < 30 ? short(toPin, yards) : far(toPin, yards);
+  // the scorecard's number when there is one
+  const long = far(card ? card * YARD : holeLength(hole), yards);
   const climb = Math.round(yards ? rise / 0.3048 : rise);
   const total = scores.reduce<number>((n, v, i) => n + (v === null ? 0 : v - course.holes[i].par), 0);
 
   return (
     <header className="top">
       <div className="hole">
-        <button type="button" className="hole-main" aria-label={`Hole ${hole.number}, par ${hole.par}, ${far(holeLength(hole), yards)}. Choose a hole`} onClick={() => setState({ panel: 'holes' })}>
+        <button type="button" className="hole-main" aria-label={`Hole ${hole.number}, par ${hole.par}, ${long}. Choose a hole`} onClick={() => setState({ panel: 'holes' })}>
           <span className="number">{hole.number}</span>
           <span className="facts">
             <strong>Par {hole.par}</strong>
-            <span>{far(holeLength(hole), yards)}</span>
+            <span>{long}</span>
           </span>
         </button>
         {playing && (
@@ -47,7 +51,7 @@ export function HoleCard({ game }: { game: Game }) {
         )}
         {!playing && mode === 'orbit' && <Yardages game={game} />}
         {!playing && mode === 'green' && <GreenCard />}
-        {(playing || mode === 'fly') && <HoleMap game={game} />}
+        {playing && <HoleMap game={game} />}
       </div>
       <nav className="tools" aria-label="Tools">
         <button type="button" className="button icon" aria-label="Courses and start screen" onClick={() => game.menu()}><Icon name="home" /></button>

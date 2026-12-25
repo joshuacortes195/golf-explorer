@@ -142,6 +142,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
       #include <common>
       varying vec3 vAt;
       uniform sampler2D slopeMap, coverA, coverB, bladeMap, shadeMap, errorMap, farLand, farSlope, farShade;
+      uniform mediump sampler2DArray photoMap; uniform float photoOn;
       uniform vec2 aroundHalf;
       uniform float seaY;
       uniform vec4 farInfo;
@@ -279,6 +280,19 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           town = mix(mix(town, vec3(0.13, 0.13, 0.125), street), vec3(0.120, 0.112, 0.082), smoothstep(250.0, 1500.0, dist));
           country = mix(country, town, land.g);
           country = mix(country, vec3(0.020, 0.045, 0.045), land.b * smoothstep(6.0, 12.0, up));
+        }
+        if (photoOn > 0.5) {
+          // the real colors of this spot from the photo, with my own grass and dirt detail on top. it runs out 950 m past the course
+          vec2 wide = p / aroundHalf * 0.5 + 0.5;
+          vec3 seen = texture(photoMap, vec3(wide, 1.0)).rgb;
+          if (beyond < 1.0) seen = mix(texture(photoMap, vec3(uv, 0.0)).rgb, seen, beyond);
+          float grey = dot(seen, vec3(0.3, 0.6, 0.1));
+          seen = max(mix(vec3(grey), seen, 1.32), 0.0) * vec3(0.90, 0.92, 0.80);
+          vec2 last = abs(wide - 0.5) * 2.0;
+          float known = 1.0 - smoothstep(0.86, 0.98, max(last.x, last.y));
+          vec3 detailed = seen * (0.80 + 0.40 * mid.g) * mix(1.0, 0.66 + 0.68 * fine.g, close);
+          rough = mix(rough, detailed, 0.80 * known);
+          country = mix(country, detailed, known);
         }
         rough = mix(rough, country, outside);
         // grass doesn't hold on a cliff. bare sandstone in rough layers, and brush where it lies back a little

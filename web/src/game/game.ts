@@ -12,6 +12,7 @@ import { MOODS, type Mood } from '../render/light.ts';
 import { Stage } from '../render/stage.ts';
 import { Arrival, wantsArrival } from './arrival.ts';
 import { readPlace, writePlace, type Place } from './link.ts';
+import { usualTee } from '../course/tees.ts';
 import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
 import { far, scoreName, short } from './words.ts';
 
@@ -47,7 +48,6 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, still: boolean) {
     this.stage = new Stage(canvas, still);
-    this.stage.rig.onFlown = () => setState({ flying: false, flown: 1 });
     this.stage.onBall = (p) => {
       const h = this.hole, now = performance.now();
       if (!h || now - this.told < 100) return;
@@ -57,7 +57,9 @@ export class Game {
   }
 
   // how far to the pin along the line of the hole. the line itself ends in the middle of the green
-  private alongTo(h: Hole) { return holeLength({ ...h, line: [...h.line.slice(0, -1), h.pin] }); }
+  private alongTo(h: Hole) { return holeLength({ ...h, line: [this.teeOf(h), ...h.line.slice(1, -1), h.pin] }); }
+  // where the picked tee is on a hole, or the one drawn on the map when the course has no scorecard
+  private teeOf(h: Hole): XZ { return h.tees?.[getState().tee]?.at ?? h.tee; }
   private get hole(): Hole | undefined { return this.course?.info.holes[getState().hole]; }
   private get club() { return BAG[getState().club]; }
   private get wind(): Vec3 {
@@ -82,12 +84,11 @@ export class Game {
   }
 
   // opens the hole and view a link asked for
-  private goTo({ hole, view, at, eye }: Place) {
+  private goTo({ hole, view, eye }: Place) {
     if (hole === null || getState().screen !== 'menu' || !this.course?.info.holes[hole]) return;
     if (view === 'play') { this.play(hole); return; }
     this.explore(view, hole);
     const { rig } = this.stage;
-    if (view === 'fly' && at !== null) this.scrub(at);
     if (view === 'orbit' && eye) {
       rig.focus.set(eye[0], rig.ground(eye[0], eye[1]), eye[1]);
       [, , rig.yaw, rig.pitch, rig.distance] = eye;
@@ -102,8 +103,6 @@ export class Game {
       course: s.course?.id ?? null,
       hole: s.screen === 'explore' || s.screen === 'play' ? s.hole : null,
       view: s.screen === 'play' ? 'play' : s.mode,
-      // a flyover that's running or done opens from the start
-      at: s.flying || s.flown >= 1 || s.flown === 0 ? null : s.flown,
       eye: [rig.focus.x, rig.focus.z, rig.yaw, rig.pitch, rig.distance],
     };
   }
@@ -159,7 +158,7 @@ export class Game {
       this.course = course;
       this.land = land;
       setState({
-        course: course.info, made: course.made, hole: 0, scores: course.info.holes.map(() => null), hasError: !!course.error,
+        course: course.info, made: course.made, hole: 0, tee: usualTee(course.info), scores: course.info.holes.map(() => null), hasError: !!course.error,
         progress: 0.92, loadingText: 'Checking how fast your screen can go',
       });
       await pause();
@@ -223,12 +222,11 @@ export class Game {
     return false;
   }
 
-  // small jobs for while people read the start screen: the club viewer, every club's shaders and the other holes' flyovers. one at a time with gaps
+  // small jobs for while people read the start screen: the club viewer and every club's shaders. one at a time with gaps
   private prepare(course: Course) {
     const jobs: (() => unknown)[] = [
       () => this.stage.readyStudio('driver'),
       ...Object.values(getState().specs).filter((m) => m?.lie != null && !m.name.startsWith('shop')).map((m) => () => this.stage.readyClub(m!.name)),
-      ...course.info.holes.toReversed().map((h) => () => { if (getState().screen === 'menu' && this.course === course) this.stage.setHole(h); }),
     ];
     const next = async () => {
       const job = jobs.shift();
@@ -240,7 +238,7 @@ export class Game {
   }
 
   // looks at a hole without playing it
-  explore(mode: Mode = 'fly', hole = getState().hole) {
+  explore(mode: Mode = 'orbit', hole = getState().hole) {
     this.round++;
     const h = this.course?.info.holes[hole];
     if (!h) return;
@@ -252,17 +250,12 @@ export class Game {
     setState({ screen: 'explore', mode, hole, busy: false, note: null, panel: null, holed: false, toPin: this.alongTo(h) });
     this.measureFrom(null);
     this.stage.showGreen(mode === 'green' ? h : null);
-    if (mode === 'fly') {
-      rig.fly();
-      setState({ flying: rig.playing, flown: rig.flown });
-    } else if (mode === 'green') {
+    if (mode === 'green') {
       rig.overGreen(h.green, h.line.at(-2) ?? h.tee);
       if (moved) rig.snap();
-      setState({ flying: false });
     } else {
       rig.overlook();
       if (moved) rig.snap();
-      setState({ flying: false });
     }
   }
 
@@ -270,34 +263,27 @@ export class Game {
   measureFrom(spot: XZ | null) {
     const h = this.hole, land = this.land;
     if (!h || !land || !this.course) return;
-    const from = spot ?? h.tee;
+    const tee = this.teeOf(h), from = spot ?? tee;
     let all = this.hazards.get(h);
     if (!all) this.hazards.set(h, all = hazardsOf(land, h, this.course.info.holes));
     const { mode } = getState();
     setState({
-      guide: { green: greenFrom(from, h, land), hazards: hazardsFrom(from, all, h) }, moved: !!spot, spot: null,
-      read: readGreen(land, h, h.line.at(-2) ?? h.tee), toPin: mode === 'fly' ? this.alongTo(h) : Math.hypot(h.pin[0] - from[0], h.pin[1] - from[1]),
+      guide: { green: greenFrom(from, h, land), hazards: hazardsFrom(from, all, h) }, moved: spot, fromTee: spot ? Math.hypot(spot[0] - tee[0], spot[1] - tee[1]) : 0, spot: null,
+      read: readGreen(land, h, h.line.at(-2) ?? h.tee), toPin: Math.hypot(h.pin[0] - from[0], h.pin[1] - from[1]),
     });
-    this.stage.showFrom(mode === 'orbit' ? from : null, middleOf(h.green));
+    this.stage.showFrom(mode === 'orbit' ? from : null, middleOf(h.green), spot ? tee : null);
+  }
+
+  // plays and measures from another set of tees
+  pickTee(tee: number) {
+    if (!this.course?.info.tees?.[tee]) return;
+    setState({ tee });
+    this.measureFrom(null);
   }
 
   // how steep it is at a tapped spot
   readSpot(x: number, z: number) {
     if (this.land) setState({ spot: { at: [x, z], slope: slopeAt(this.land, x, z).slope } });
-  }
-
-  // stops or carries on the flyover, or starts it over from the end
-  togglePlay() {
-    const { rig } = this.stage;
-    if (rig.flown >= 1) rig.flown = 0;
-    rig.playing = !rig.playing;
-    setState({ flying: rig.playing });
-  }
-  scrub(t: number) {
-    const { rig } = this.stage;
-    rig.flown = t;
-    rig.playing = false;
-    setState({ flown: t, flying: false });
   }
 
   // tees up on a hole
@@ -308,7 +294,8 @@ export class Game {
     this.stage.setHole(h);
     this.stage.showGreen(null);
     this.stage.showFrom(null);
-    this.ball = [h.tee[0], this.land.height(...h.tee), h.tee[1]];
+    const tee = this.teeOf(h);
+    this.ball = [tee[0], this.land.height(...tee), tee[1]];
     const { windMax } = getState();
     setState({
       screen: 'play', hole, strokes: 0, holed: false, busy: false, note: null, panel: null, lift: false,
@@ -388,11 +375,9 @@ export class Game {
   // works out the landing spot again when the aim changed, at most once a frame
   tick() {
     const s = getState();
-    const { rig } = this.stage;
     this.keepLink();
-    if (s.screen === 'explore' && s.mode === 'fly' && Math.abs(rig.flown - s.flown) > 0.004) setState({ flown: rig.flown });
     if (s.screen !== 'play') return;
-    rig.heading = this.heading;
+    this.stage.rig.heading = this.heading;
     if (!this.stale || s.busy || !this.land) return;
     this.stale = false;
     const club = this.club;
@@ -497,7 +482,7 @@ export class Game {
     this.stage.showGreen(null);
     this.stage.showFrom(null);
     this.showOff(getState().hole);
-    setState({ screen: 'menu', panel: null, mode: 'orbit', flying: false, busy: false, note: null });
+    setState({ screen: 'menu', panel: null, mode: 'orbit', busy: false, note: null });
   }
 
   // the club viewer. opens on a given club, on the one in hand, or on the driver

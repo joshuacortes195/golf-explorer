@@ -9,8 +9,16 @@ export type CourseInfo = {
   height: { file: string; cols: number; rows: number; cell: number; min: number; scale: number };
   error: { file: string; cols: number; rows: number; cell: number; scale: number } | null;
   surface: { file: string; cols: number; rows: number; cell: number };
-  trees: { file: string; count: number };
+  // kinds is one byte for the kind of plant and one for its tint, for every tree
+  trees: { file: string; count: number; kinds?: string };
+  // the real buildings, fences, wires and bridges
+  things?: string;
+  // the ground's own colors from an aerial photo: the course sharply, and the land up to reach metres past it
+  photo?: { file: string; around: string; reach: number; taken: string };
   holes: Hole[];
+  // the scorecard's tees, when i have one. cardYear and cardFrom say which card
+  tees?: TeeSet[];
+  card?: string;
   lidar: { dataset: string; year: number | string; groundPointsPerM2: number; flown?: string[]; note?: string; heldOutRmse?: { course?: number; greens?: number } };
   credits: string[];
   // the real land around the course, coarser and much wider. older course files don't have it
@@ -21,7 +29,17 @@ export type CourseInfo = {
   } | null;
 };
 export type XZ = [number, number];
-export type Hole = { number: number; par: number; line: XZ[]; tee: XZ; pin: XZ; green: XZ[]; pinSlope?: number };
+// what people built. at is x z x z along its outline or its line, metres
+export type Building = { at: number[]; tall: number; roof: [number, number, number]; name?: string; flat?: boolean };
+export type Thing = { kind: 'wires' | 'poles' | 'fence' | 'wall' | 'hedge' | 'bridge' | 'tank' | 'net'; at: number[]; tall?: number };
+export type Things = { buildings: Building[]; things: Thing[] };
+export type Hole = {
+  number: number; par: number; line: XZ[]; tee: XZ; pin: XZ; green: XZ[]; pinSlope?: number;
+  // where each set of tees is on this hole and the scorecard's yards, in the same order as the course's list
+  tees?: ({ at: XZ; yards: number } | null)[];
+};
+// one set of tees from the scorecard, longest first
+export type TeeSet = { name: string; color: string; total: number; rating?: number; slope?: number };
 
 // a course with its grids loaded. made is true for the built in practice course
 export type Course = {
@@ -31,6 +49,9 @@ export type Course = {
   error: Uint8Array | null;
   // five numbers a tree: x, z, ground height, height, crown radius
   trees: Float32Array;
+  kinds: Uint8Array | null;
+  things: Things | null;
+  photos: { course: ImageBitmap; around: ImageBitmap } | null;
   // the land around it: heights, and what's on it (0 open, 1 trees, 2 built up, 3 water)
   far: { heights: Uint16Array; land: Uint8Array } | null;
   made: boolean;
@@ -98,16 +119,27 @@ export async function loadCourse(id: string, onProgress: (share: number) => void
   const count = (n: number) => { got += n; onProgress(Math.min(1, got / want)); };
 
   // the error map, the trees and the land around are extras, the course still works without them
-  const [heights, surface, treeBytes, errorBytes, farHeights, farLand] = await Promise.all([
+  const extra = (file: string | undefined) => (file ? grab(base + file, () => {}).catch(() => null) : null);
+  const picture = async (file: string | undefined) => {
+    const bytes = await extra(file);
+    return bytes ? createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none' }).catch(() => null) : null;
+  };
+  const [heights, surface, treeBytes, errorBytes, farHeights, farLand, kindBytes, thingBytes, sharp, wide] = await Promise.all([
     grab(base + h.file, count),
     grab(base + s.file, count),
     trees?.count ? grab(base + trees.file, count).catch(() => null) : null,
     e ? grab(base + e.file, count).catch(() => null) : null,
     far ? grab(base + far.height.file, count).catch(() => null) : null,
     far ? grab(base + far.land.file, count).catch(() => null) : null,
+    extra(trees?.kinds),
+    extra(info.things),
+    picture(info.photo?.file),
+    picture(info.photo?.around),
   ]);
   if (heights.byteLength !== sizes[0]) throw new Error('course file: the height grid is the wrong size');
   if (surface.byteLength !== sizes[1]) throw new Error('course file: the surface grid is the wrong size');
+  let things: Things | null = null;
+  try { if (thingBytes) things = JSON.parse(new TextDecoder().decode(thingBytes)) as Things; } catch { /* the course works without them */ }
   return {
     info,
     heights: new Uint16Array(heights),
@@ -116,6 +148,9 @@ export async function loadCourse(id: string, onProgress: (share: number) => void
     error: errorBytes && errorBytes.byteLength === sizes[3] ? new Uint8Array(errorBytes) : null,
     far: farHeights?.byteLength === sizes[4] && farLand?.byteLength === sizes[5] && far
       ? { heights: new Uint16Array(farHeights), land: new Uint8Array(farLand) } : null,
+    kinds: kindBytes && kindBytes.byteLength === (trees?.count ?? 0) * 2 ? new Uint8Array(kindBytes) : null,
+    things,
+    photos: sharp && wide ? { course: sharp, around: wide } : null,
     made: false,
   };
 }

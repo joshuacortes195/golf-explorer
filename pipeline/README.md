@@ -8,9 +8,10 @@ Turns a course name and a box on the map into the files the 3D page loads. The g
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python build_course.py los-verdes
+.venv/bin/python dress.py los-verdes
 ```
 
-The saved courses are in `courses.json`. For any other course, first see which surveys cover it, then build:
+The first step measures the ground, the second one makes it look like the real place. The saved courses are in `courses.json`. For any other course, first see which surveys cover it, then build:
 
 ```
 .venv/bin/python build_course.py --find-lidar --bbox 34.0383 -118.42 34.0499 -118.4056
@@ -154,6 +155,30 @@ Half metre cells, painted in this order with later ones on top: outside, rough, 
 
 The sea comes from the mapped coastline, and only ground within 30 cm of the measured water level gets flooded, so a loosely drawn coast can't drown a cliff or a beach.
 
+## Dressing the course
+
+`dress.py` runs after `build_course.py` and writes back into the same folder. Running it twice gives the same thing.
+
+**Tees.** `scorecards.json` has the yards of every tee from the card. Each one goes on the painted tee box whose distance along the hole fits best, sharing boxes when the card says so. When nothing fits, it goes on the line of the hole as far out as the card says.
+
+**Plants.** The laser gives the spot, height and width. The kind comes from the height, the crown's color in the photo and a list in `looks.json` of what's known to grow at that course. Rows of thin hits right under a power line are the wires themselves and get dropped. The cane at Goose Creek is planted from outlines I drew on the photo.
+
+**Buildings and landmarks.** Outlines from OpenStreetMap, with the roof color out of the photo. Heights come from the map when it has them, otherwise from the size. `looks.json` adds things the map doesn't have, like Goose Creek's water tanks.
+
+**Ground colors.** A 60 cm USDA aerial photo with everything under a tree or roof filled in from around it, saved at 1 m, or 1.5 m for the biggest courses. A coarser one covers 950 m around the course.
+
+| course | photo | tees on a real tee box | placed by the card | plants | buildings |
+|---|---|---|---|---|---|
+| Los Verdes | 2024-05-06 | 59 | 13 | 8,090 | 734 |
+| Torrey Pines South | 2024-05-06 | 86 | 4 | 3,657 | 48 |
+| Rancho Park | 2024-05-06 | 65 | 7 | 6,896 | 1,330 |
+| Pebble Beach | 2024-05-29 | 84 | 6 | 12,140 | 356 |
+| Chambers Bay | 2023-08-02 | 37 | 53 | 1,868 | 66 |
+| Oak Quarry | 2024-05-07 | 59 | 13 | 6,248 | 25 |
+| Goose Creek | 2024-05-07 | 63 | 9 | 12,868, 5,444 of them cane | 280 |
+
+Chambers Bay has long ribbon tees with few mapped boxes, so most of its tees go by the card. Torrey's 10th from the black tees is the worst fit: the card says 454 yards and the furthest mapped box is 415 away. The yards come from the clubs' and cities' own cards, except Pebble Beach (GolfPass) and Los Verdes (GolfingRecord). Pebble Beach changed trees on 16 and 18 in 2026 and those aren't in.
+
 ## Pins
 
 These aren't the course's real pins, which move every day. I pick one spot per green from the ground itself: at least 4 m from the edge (or as deep as a small green allows), with the lowest average slope over a 1 m circle. Spots within 0.25 percent of the flattest count as equal, and the one nearest the middle wins. `pinSlope` in each hole is that slope in percent.
@@ -196,4 +221,5 @@ Sea level is what the scan saw on the day if it saw the sea, otherwise mean sea 
 
 - Lidar, elevation and NLCD land cover: U.S. Geological Survey, public domain.
 - Course map: © OpenStreetMap contributors, under the [Open Database License](https://www.openstreetmap.org/copyright). The page has to show this credit.
+- Aerial photos: USDA National Agriculture Imagery Program, public domain, read from Microsoft Planetary Computer.
 - Sea level: NOAA CO-OPS.

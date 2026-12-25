@@ -134,19 +134,6 @@ export class Land implements Ground {
     return 0;
   }
 
-  // top of the tallest tree within reach of a point, or the ground when there's none. for flying the camera over them
-  canopyTop(x: number, z: number, reach: number): number {
-    const t = this.course.trees;
-    let top = this.height(x, z);
-    const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      for (const i of this.treeGrid.get(cellKey(cx + a, cz + b)) ?? []) {
-        if (Math.hypot(t[i] - x, t[i + 1] - z) < t[i + 4] + reach) top = Math.max(top, t[i + 2] + t[i + 3]);
-      }
-    }
-    return top;
-  }
-
   // the middle and the 95 percent mark of the error grid in cm, how much of it is empty, and a round number to end the
   // color scale on. null when the course has no error map
   errorStats(): { middle: number; most: number; empty: number; top: number } | null {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Building, XZ } from '../course/format.ts';
 import type { Land } from '../course/land.ts';
 import { Surface } from '../physics/ground.ts';
 import { rng } from '../course/practice.ts';
@@ -93,6 +94,113 @@ export function buildSea(level: number): THREE.Mesh {
   return mesh;
 }
 
+// the real buildings from the map: walls straight up from their outline, and a roof in the color it has in the photo. plain ones get a
+// hipped roof over their longest side, big or oddly shaped ones a flat roof with a low wall around it
+export function buildReal(land: Land, buildings: readonly Building[]): THREE.Mesh | null {
+  const position: number[] = [], normal: number[] = [], paint: number[] = [], wall: number[] = [], index: number[] = [];
+  // four corners, which way it faces, its color, and metres along and up a wall for the windows (along is -1 on a roof)
+  const face = (p: number[][], n: number[], color: number[], w: number[][]) => {
+    const k = position.length / 3;
+    p.forEach((v, i) => { position.push(...v); normal.push(...n); paint.push(...color); wall.push(...w[i]); });
+    index.push(k, k + 1, k + 2);
+    if (p.length > 3) index.push(k, k + 2, k + 3);
+  };
+  for (const { at, tall, roof, flat } of buildings) {
+    let ring: XZ[] = [];
+    for (let i = 0; i < at.length; i += 2) ring.push([at[i], at[i + 1]]);
+    // always the same way round, so walls face out
+    let area = 0;
+    ring.forEach(([x, z], i) => { const q = ring[(i + 1) % ring.length]; area += x * q[1] - q[0] * z; });
+    if (area < 0) ring = ring.toReversed();
+    const levels = ring.map(([x, z]) => groundY(land, x, z));
+    // the map has a few on piers and rafts, and without the pier they'd float on the sea
+    if (land.sea !== null && Math.min(...levels) < land.sea + 0.5) continue;
+    const low = Math.min(...levels) - 0.6, floor = Math.max(...levels);
+    const box = around(ring), rect = Math.abs(area) / 2 / (box.long * box.wide * 4);
+    const pitched = !flat && rect > 0.72, eaves = floor + (pitched ? tall * 0.68 : tall);
+    const linear = roof.map((v) => (v / 255) ** 2.2), sides = [0.40, 0.36, 0.30];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l < 0.05) return;
+      const n = [(b[1] - a[1]) / l, 0, -(b[0] - a[0]) / l];
+      face([[a[0], low, a[1]], [a[0], eaves, a[1]], [b[0], eaves, b[1]], [b[0], low, b[1]]], n, sides, [[0, low - floor, l], [0, eaves - floor, l], [l, eaves - floor, l], [l, low - floor, l]]);
+    });
+    if (pitched) {
+      // over the rectangle around it, half a metre past the walls, with a ridge along the middle
+      const { x, z, ux, uz } = box, L = box.long + 0.5, W = box.wide + 0.5, up = floor + tall, run = Math.max(0, L - W);
+      const spot = (a: number, b: number, y: number) => [x + ux * a - uz * b, y, z + uz * a + ux * b];
+      const e = eaves - 0.15, r1 = spot(-run, 0, up), r2 = spot(run, 0, up), rise = up - e, s = Math.hypot(rise, W);
+      const side = (k: number) => [-uz * k * (rise / s), W / s, ux * k * (rise / s)], end = (k: number) => [ux * k * (rise / s), W / s, uz * k * (rise / s)];
+      const off = [-1, 0, 0];
+      face([spot(-L, W, e), spot(L, W, e), r2, r1], side(1), linear, [off, off, off, off]);
+      face([spot(L, -W, e), spot(-L, -W, e), r1, r2], side(-1), linear, [off, off, off, off]);
+      face([spot(L, W, e), spot(L, -W, e), r2], end(1), linear, [off, off, off]);
+      face([spot(-L, -W, e), spot(-L, W, e), r1], end(-1), linear, [off, off, off]);
+    } else {
+      const k = position.length / 3;
+      ring.forEach(([x, z]) => { position.push(x, eaves - 0.5, z); normal.push(0, 1, 0); paint.push(...linear); wall.push(-1, 0, 0); });
+      for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), [])) index.push(k + t[0], k + t[1], k + t[2]);
+    }
+  }
+  if (!index.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3));
+  g.setAttribute('wall', new THREE.Float32BufferAttribute(wall, 3));
+  g.setIndex(index);
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, uniforms: { ...shared },
+    vertexShader: /* glsl */ `
+      attribute vec3 paint, wall; varying vec3 vAt, vN, vPaint, vWall; varying float cloud;
+      ${LIGHT_GLSL}
+      void main() { vAt = position; vN = normal; vPaint = paint; vWall = wall; cloud = cloudAt(position.xz); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      #include <common>
+      varying vec3 vAt, vN, vPaint, vWall; varying float cloud;
+      ${LIGHT_GLSL}
+      void main() {
+        vec3 n = normalize(vN), color = vPaint, look = normalize(cameraPosition - vAt);
+        float dist = distance(vAt, cameraPosition), soft = dist * 0.0012 + 0.02, glass = 0.0;
+        if (vWall.x >= 0.0) {
+          // windows every three metres, kept away from the corners, with a pale frame
+          float many = max(floor((vWall.z - 1.2) / 3.0), 0.0), start = (vWall.z - many * 3.0) * 0.5, along = vWall.x - start;
+          vec2 w = vec2(mod(along, 3.0) - 1.5, mod(vWall.y, 3.1) - 1.6), off = abs(w) - vec2(0.75, 0.62);
+          float room = step(0.0, along) * step(along, many * 3.0) * step(0.0, vWall.y);
+          float d = max(off.x, off.y);
+          glass = (1.0 - smoothstep(-soft, soft, d)) * room;
+          color = mix(color, vec3(0.52, 0.50, 0.46), (1.0 - smoothstep(-soft, soft, d - 0.12)) * room * 0.7);
+          color *= 0.62 + 0.38 * smoothstep(-0.2, 1.6, vWall.y);
+        } else if (n.y < 0.98) color *= 1.0 - 0.2 * smoothstep(0.65, 1.0, fract(vAt.y / 0.18)) * (1.0 - smoothstep(50.0, 160.0, dist));
+        color *= sunColor * cloud * max(dot(n, sunDir), 0.0) + ambientAt(n);
+        color = mix(color, vec3(0.018, 0.024, 0.030) + skyColor * (0.10 + 0.5 * pow(1.0 - max(dot(look, n), 0.0), 4.0)), glass);
+        gl_FragColor = vec4(addHaze(color, vAt), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.layers.enable(1);
+  return mesh;
+}
+
+// the tightest rectangle around an outline that runs along one of its sides: the middle, which way its long side goes, and half its size
+function around(ring: readonly XZ[]) {
+  let best = { x: 0, z: 0, ux: 1, uz: 0, long: 0, wide: 0 }, least = Infinity;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 0.5) return;
+    const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+    const s = ring.map((p) => p[0] * ux + p[1] * uz), t = ring.map((p) => p[1] * ux - p[0] * uz);
+    const s0 = Math.min(...s), s1 = Math.max(...s), t0 = Math.min(...t), t1 = Math.max(...t), size = (s1 - s0) * (t1 - t0);
+    if (size >= least) return;
+    least = size;
+    const sm = (s0 + s1) / 2, tm = (t0 + t1) / 2, x = sm * ux - tm * uz, z = sm * uz + tm * ux, h = (s1 - s0) / 2, w = (t1 - t0) / 2;
+    best = h >= w ? { x, z, ux, uz, long: h, wide: w } : { x, z, ux: -uz, uz: ux, long: w, wide: h };
+  });
+  return best;
+}
+
 // towns: low houses on built up ground near the course. only "there are buildings here" is real, each house is made up
 const MOST = 7000;
 export function buildTown(land: Land, phone: boolean): { mesh: THREE.Mesh; spots: number[][] } | null {
@@ -115,6 +223,8 @@ export function buildTown(land: Land, phone: boolean): { mesh: THREE.Mesh; spots
   for (let z = -land.halfZ - reach; z < land.halfZ + reach; z += 27) for (let x = -land.halfX - reach; x < land.halfX + reach; x += 21) {
     const r = rand(), a = rand(), b = rand(), c = rand();
     if (land.farLand(x, z) !== 2 || r < 0.18) continue;
+    // inside the course's box the real buildings are known
+    if (land.course.things && Math.abs(x) < land.halfX + 8 && Math.abs(z) < land.halfZ + 8) continue;
     // on the course's own box only where the course map says it isn't golf
     const over = Math.max(Math.abs(x) - land.halfX, Math.abs(z) - land.halfZ);
     if (over < 30 && golfNear(x, z)) continue;

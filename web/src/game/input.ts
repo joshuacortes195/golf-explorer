@@ -33,12 +33,12 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     if (!was) return;
     const dx = e.clientX - was.x, dy = e.clientY - was.y;
     moved += Math.abs(dx) + Math.abs(dy);
-    const { screen, mode } = getState();
+    const { screen } = getState();
     if (screen === 'play') {
       // a full swipe across the screen turns by about the width of the view
       game.turn((dx / window.innerWidth) * (rig.putting ? 0.35 : 0.7) * Math.min(1.4, rig.camera.aspect));
       if (Math.abs(dy) > Math.abs(dx) * 0.6) game.setLift(rig.lift + dy / 260);
-    } else if (mode !== 'fly') {
+    } else {
       if (fingers.size === 2) {
         const [a, b] = [...fingers.entries()].map(([id, p]) => (id === e.pointerId ? { x: e.clientX, y: e.clientY } : p));
         const [c, d] = [...fingers.values()];
@@ -56,11 +56,10 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
 
   const up = (e: PointerEvent) => {
     const had = fingers.delete(e.pointerId);
-    // a plain tap: pauses the flyover, skips a shot, or moves the view to the tapped spot
+    // a plain tap: skips a shot, or moves the view to the tapped spot
     if (!had || moved > 8 || e.type !== 'pointerup') return;
     const { screen, mode, busy } = getState();
     if (screen === 'play' && busy) game.skip();
-    else if (screen === 'explore' && mode === 'fly') game.togglePlay();
     else if (screen === 'explore') {
       const p = game.stage.pick(e.clientX, e.clientY);
       // in the guide a tap measures from there, on the green it reads the slope
@@ -70,9 +69,9 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
 
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    const { screen, mode } = getState();
+    const { screen } = getState();
     if (screen === 'play') game.setLift(rig.lift + e.deltaY / 900);
-    else if (mode !== 'fly') zoom(Math.exp(e.deltaY * 0.0012));
+    else zoom(Math.exp(e.deltaY * 0.0012));
   };
 
   const key = (e: KeyboardEvent) => {
@@ -89,8 +88,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
     let used = true;
     if (k === 'n') game.nextHole();
     else if (k === 'b') game.nextHole(-1);
-    else if (k === 'f') game.explore('fly');
-    else if (k === 'o') game.explore('orbit');
+    else if (k === 'o' || k === 'f') game.explore('orbit');
     else if (k === 'g') game.explore('green');
     else if (k === 'p') game.play();
     else if (k === 'c') game.openBag();
@@ -107,8 +105,7 @@ export function listen(game: Game, canvas: HTMLCanvasElement): () => void {
       else if (k === 'v') game.setLift(rig.lift > 0.5 ? 0 : 1);
       else if (e.key === ' ' || e.key === 'Enter') { if (s.busy) game.skip(); else if (s.holed) game.nextHole(); else void game.hit(); }
       else used = false;
-    } else if (s.mode === 'fly' && e.key === ' ') game.togglePlay();
-    else if (s.mode !== 'fly' && (arrows || k === '+' || k === '=' || k === '-')) held.add(k);
+    } else if (arrows || k === '+' || k === '=' || k === '-') held.add(k);
     else used = false;
     if (used) e.preventDefault();
   };

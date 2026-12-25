@@ -17,9 +17,12 @@ export type Hazard = {
   side: 'left' | 'right' | 'across';
 };
 // the same one seen from a spot: where it starts and what it takes to clear it
-export type HazardAt = Hazard & { reach: number; carry: number };
+// reachAt and carryAt are the two spots on its edge those numbers are measured to
+export type HazardAt = Hazard & { reach: number; carry: number; reachAt: XZ; carryAt: XZ };
 export type GreenAt = {
   front: number; middle: number; back: number;
+  // the spots on the edge the front and back numbers belong to
+  frontAt: XZ; backAt: XZ;
   // how much higher the middle of the green is than the spot, and the shot that feels like
   rise: number; plays: number;
   // true when the spot is on the green itself
@@ -84,7 +87,9 @@ export function greenFrom(from: XZ, hole: Hole, land: Land): GreenAt {
   const on = inside(from, hole.green);
   const rise = land.height(...mid) - land.height(...from);
   // the rule of thumb golfers use: a foot of climb plays like a foot more, a drop a foot less
-  return { front: on ? 0 : Math.min(middle, ...hits), middle, back: Math.max(middle, ...hits), rise, plays: Math.max(0, middle + rise), on };
+  const front = on ? 0 : Math.min(middle, ...hits), back = Math.max(middle, ...hits);
+  const spot = (d: number): XZ => [from[0] + ux * d, from[1] + uz * d];
+  return { front, middle, back, frontAt: spot(front), backAt: spot(back), rise, plays: Math.max(0, middle + rise), on };
 }
 
 // how far off the hole's line something still counts, and how big it has to be, square metres
@@ -154,10 +159,14 @@ export function hazardsFrom(from: XZ, hazards: readonly Hazard[], hole: Hole): H
   const next = hole.line.slice(1, -1).find((p) => dist(p, mid) < dist(from, mid) - 40) ?? mid;
   const wx = next[0] - from[0], wz = next[1] - from[1], long = Math.hypot(wx, wz) || 1;
   return hazards.flatMap((h) => {
-    let reach = Infinity, carry = 0;
-    for (const p of h.rim) { const d = dist(from, p); if (d < reach) reach = d; if (d > carry) carry = d; }
+    let reach = Infinity, carry = 0, reachAt = h.at, carryAt = h.at;
+    for (const p of h.rim) {
+      const d = dist(from, p);
+      if (d < reach) { reach = d; reachAt = p; }
+      if (d > carry) { carry = d; carryAt = p; }
+    }
     const ahead = ((h.at[0] - from[0]) * wx + (h.at[1] - from[1]) * wz) / long;
-    return ahead < 5 || reach < 3 ? [] : [{ ...h, reach, carry }];
+    return ahead < 5 || reach < 3 ? [] : [{ ...h, reach, carry, reachAt, carryAt }];
   }).toSorted((a, b) => a.reach - b.reach);
 }
 

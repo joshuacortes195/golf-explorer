@@ -19,7 +19,7 @@ describe.skipIf(!has).each(list)('$name', ({ id }) => {
   const info = json<CourseInfo>(`courses/${id}/course.json`);
   const at = (file: string) => bytes(`courses/${id}/${file}`);
   const land = new Land({
-    info, made: false, error: null, heights: new Uint16Array(at(info.height.file)), surface: new Uint8Array(at(info.surface.file)),
+    info, made: false, error: null, kinds: null, things: null, photos: null, heights: new Uint16Array(at(info.height.file)), surface: new Uint8Array(at(info.surface.file)),
     trees: new Float32Array(at(info.trees.file)), far: info.far ? { heights: new Uint16Array(at(info.far.height.file)), land: new Uint8Array(at(info.far.land.file)) } : null,
   });
 

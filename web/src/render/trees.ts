@@ -3,16 +3,17 @@ import type { Land } from '../course/land.ts';
 import { HASH_GLSL, LIGHT_GLSL, retire, shared } from './shared.ts';
 import { groundY } from './terrain.ts';
 import { rng } from '../course/practice.ts';
-import { CROWN, leafTexture, treeShapes, type TreeShape } from './treeShapes.ts';
+import { CROWN, SHAPES_OF, leafTexture, treeShapes, type TreeShape } from './treeShapes.ts';
 
 // close trees are real leafy meshes. further out each one is a flat picture of the same tree, photographed once at startup from
 // 8 sides and 3 heights with the sun already on it. no tree is ever turned, so that sunlight stays right
 const SIDES = 8;
 const TILTS = [4, 26, 52];
-const FRAME = 192;
+const FRAME = 160, FRAME_PHONE = 128;
 // half the width of the photographed square, for a tree of height 1
 const REACH = 0.56;
 const TILE = 48;
+const CANE = 6;
 
 // five numbers in, seven out per tree: x, ground y, z, height, crown radius, tint, shape
 const STRIDE = 7;
@@ -30,9 +31,9 @@ float inTheWay(vec3 at, float crown) {
 
 const TREE_COLOR = /* glsl */ `
 ${LIGHT_GLSL}
-uniform float conifer;
+uniform vec3 leafLow, leafHigh, barkColor; uniform float byHeight;
 vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look, float sun) {
-  vec3 base = conifer > 0.5 ? mix(vec3(0.016, 0.034, 0.013), vec3(0.032, 0.054, 0.018), r) : mix(vec3(0.026, 0.052, 0.010), vec3(0.054, 0.082, 0.015), r);
+  vec3 base = mix(leafLow, leafHigh, byHeight > 0.5 ? smoothstep(0.14, 0.52, shade) + (r - 0.5) * 0.3 : r);
   float wrap = max((dot(n, sunDir) + 0.25) / 1.25, 0.0);
   // sun shining through the leaves when you look toward it
   float glow = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.6 * shade;
@@ -42,7 +43,7 @@ vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look, float sun) {
   return base * (0.3 + 1.35 * grey) * (onLeaf * sun * (wrap * shade * 1.05 + glow) + ambientAt(n) * (0.45 + 0.85 * shade));
 }
 vec3 barkLight(vec3 n, float shade, float sun) {
-  return vec3(0.095, 0.075, 0.055) * (sunColor * sun * max(dot(n, sunDir), 0.0) * shade + ambientAt(n) * 0.7);
+  return barkColor * (sunColor * sun * max(dot(n, sunDir), 0.0) * shade + ambientAt(n) * 0.7);
 }
 `;
 
@@ -52,6 +53,10 @@ const KEEP_ALPHA = {
   alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
   blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
 } as const;
+
+// cane grows in walls, thousands of stalks deep, so it turns flat much sooner than a single tree does
+const CANE_FIRST = Math.min(...SHAPES_OF[CANE]), CANE_LAST = Math.max(...SHAPES_OF[CANE]), CANE_NEAR = 0.45;
+const isCane = (shape: number) => shape >= CANE_FIRST && shape <= CANE_LAST;
 
 export class Trees {
   readonly group = new THREE.Group();
@@ -71,7 +76,7 @@ export class Trees {
   private readonly matrix = new THREE.Matrix4();
   shown = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, land: Land, phone: boolean) {
+  constructor(renderer: THREE.WebGLRenderer, land: Land, private readonly phone: boolean) {
     this.shapes = treeShapes();
     this.leaves = leafTexture();
     this.atlas = this.photograph(renderer);
@@ -90,8 +95,9 @@ export class Trees {
     this.group.add(farMesh);
 
     // the leafy ones, one batch per shape
-    const room = phone ? 60 : 160;
-    for (const shape of this.shapes) {
+    for (const [k, shape] of this.shapes.entries()) {
+      // cane stands shoulder to shoulder, so there's a lot more of it close by
+      const room = (phone ? 60 : 160) * (isCane(k) ? 4 : 1);
       const geometry = new THREE.InstancedBufferGeometry();
       for (const [name, attr] of Object.entries(shape.geometry.attributes)) geometry.setAttribute(name, attr);
       geometry.setIndex(shape.geometry.index);
@@ -99,7 +105,7 @@ export class Trees {
       spots.setUsage(THREE.DynamicDrawUsage);
       this.link(geometry, spots);
       geometry.instanceCount = 0;
-      const mesh = new THREE.Mesh(geometry, this.closeMaterial(shape.conifer, false));
+      const mesh = new THREE.Mesh(geometry, this.closeMaterial(shape, false));
       mesh.frustumCulled = false;
       mesh.layers.enable(1);
       this.group.add(mesh);
@@ -124,7 +130,14 @@ export class Trees {
       if (tall < 8 && land.normal(t[i], t[i + 1])[1] < 0.7) continue;
       // rocks out in the surf stick up like trees do in the scan
       if (land.sea !== null && t[i + 2] < land.sea + 1.8) continue;
-      // which kind of tree it is isn't in the data. tall and narrow gets drawn as a conifer, the rest as broadleaf
+      const kinds = land.course.kinds;
+      if (kinds) {
+        // the course file says what grows here
+        const looks = SHAPES_OF[kinds[(i / 5) * 2]] ?? SHAPES_OF[0];
+        list.push([t[i], t[i + 2], t[i + 1], tall, Math.max(r, tall * 0.1), kinds[(i / 5) * 2 + 1] / 255, looks[Math.floor(rand() * looks.length)]]);
+        continue;
+      }
+      // an older file doesn't say which kind it is. tall and narrow gets drawn as a conifer, the rest as broadleaf
       const slim = r / tall;
       const cone = slim < 0.17 ? rand() < 0.8 : slim < 0.22 && rand() < 0.3;
       const shape = cone ? 4 + Math.floor(rand() * 2) : Math.floor(rand() * 4);
@@ -208,13 +221,14 @@ export class Trees {
         const at = i * STRIDE;
         const d = Math.hypot(this.data[at] - eye.x, this.data[at + 1] + this.data[at + 3] * 0.5 - eye.y, this.data[at + 2] - eye.z);
         const tree = this.data.subarray(at, at + STRIDE);
+        const near = this.near * (isCane(tree[6]) ? CANE_NEAR : 1);
         // both kinds get drawn across the hand over and fade through each other
-        if (d < this.near) {
+        if (d < near) {
           const c = this.close[tree[6]];
           if (c.count < c.spots.count) (c.spots.array as Float32Array).set(tree, c.count++ * STRIDE);
           else { out.set(tree, flat++ * STRIDE); continue; }
         }
-        if (d > this.near * 0.97) out.set(tree, flat++ * STRIDE);
+        if (d > near * 0.97) out.set(tree, flat++ * STRIDE);
       }
     }
     this.far.instanceCount = flat;
@@ -226,7 +240,7 @@ export class Trees {
       c.geometry.instanceCount = c.count;
       c.spots.needsUpdate = true;
     }
-    for (const m of this.materials) if (m.uniforms.near) m.uniforms.near.value = this.near;
+    for (const m of this.materials) if (m.uniforms.near) m.uniforms.near.value = this.near * (m.userData.cane ? CANE_NEAR : 1);
   }
 
   // loads every tree around a spot into the leafy batches, for drawing the sharp shadows. call update again afterwards
@@ -250,11 +264,11 @@ export class Trees {
   }
 
   // the leafy material. for the photos it draws one tree at the origin and stores square roots, which keeps dark greens smooth
-  private closeMaterial(conifer: boolean, photo: boolean): THREE.ShaderMaterial {
+  private closeMaterial(shape: TreeShape, photo: boolean): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       defines: photo ? { PHOTO: '' } : {},
-      uniforms: { ...shared, leaves: { value: this.leaves }, conifer: { value: conifer ? 1 : 0 }, near: { value: 60 }, fade: { value: 1 }, cameraFrom: shared.eyeAt },
+      uniforms: { ...shared, leaves: { value: this.leaves }, leafLow: { value: new THREE.Vector3(...shape.low) }, leafHigh: { value: new THREE.Vector3(...shape.high) }, barkColor: { value: new THREE.Vector3(...shape.bark) }, byHeight: { value: shape.byHeight ? 1 : 0 }, near: { value: 60 }, fade: { value: 1 }, cameraFrom: shared.eyeAt },
       ...(photo ? { alphaToCoverage: true } : KEEP_ALPHA),
       vertexShader: /* glsl */ `
         attribute vec3 info;
@@ -339,6 +353,7 @@ export class Trees {
           #endif
         }`,
     });
+    m.userData.cane = isCane(this.shapes.indexOf(shape));
     if (!photo) this.materials.push(m);
     return m;
   }
@@ -350,13 +365,14 @@ export class Trees {
       uniforms: { ...shared, atlas: { value: this.atlas.texture }, near: { value: 60 } },
       vertexShader: /* glsl */ `
         attribute vec4 spot; attribute vec3 look;
-        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud;
+        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud; varying float vNear;
+        uniform float near;
         ${LIGHT_GLSL}
         const float SIDES = ${SIDES}.0;
         vec2 frame(float side, float tilt, vec2 uv) {
-          // six shapes sit side by side in two columns of three, each one 8 photos wide and 3 tall
+          // the shapes sit side by side in two columns, each one 8 photos wide and 3 tall
           float col = mod(look.z, 2.0), row = floor(look.z / 2.0);
-          return (vec2(col * SIDES + mod(side, SIDES), row * 3.0 + tilt) + uv) / vec2(SIDES * 2.0, 9.0);
+          return (vec2(col * SIDES + mod(side, SIDES), row * 3.0 + tilt) + uv) / vec2(SIDES * 2.0, ${3 * Math.ceil(this.shapes.length / 2)}.0);
         }
         void main() {
           vec3 mid = spot.xyz + vec3(0.0, spot.w * 0.5, 0.0);
@@ -380,13 +396,14 @@ export class Trees {
           vAt = mid + (right * position.x * wide + up * position.y) * ${REACH} * spot.w;
           vTint = look.y;
           vLow = position.y;
+          vNear = near * (look.z > ${CANE_FIRST - 0.5} && look.z < ${CANE_LAST + 0.5} ? ${CANE_NEAR} : 1.0);
           vCloud = mix(0.25, 1.0, cloudAt(spot.xz));
           gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         #include <common>
-        uniform sampler2D atlas; uniform float near;
-        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud;
+        uniform sampler2D atlas;
+        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud; varying float vNear;
         ${LIGHT_GLSL}
         ${HASH_GLSL}
         void main() {
@@ -402,7 +419,7 @@ export class Trees {
           // small copies of the photo get thinner edges, so the cut off drops a bit with distance
           float alpha = clamp((c.a - mix(0.45, 0.26, smoothstep(80.0, 500.0, vFar))) / max(fwidth(c.a), 0.001) + 0.5, 0.0, 1.0);
           if (alpha < 0.05) discard;
-          if (1.0 - smoothstep(near * 0.98, near, vFar) > hash12(gl_FragCoord.xy)) discard;
+          if (1.0 - smoothstep(vNear * 0.98, vNear, vFar) > hash12(gl_FragCoord.xy)) discard;
           // the empty part of the photo is black, dividing by alpha takes that back out of the edges
           c.rgb /= max(c.a, 0.2);
           vec3 color = c.rgb * c.rgb * mix(vec3(0.80, 0.86, 0.80), vec3(1.22, 1.12, 0.95), vTint) * vCloud;
@@ -420,7 +437,8 @@ export class Trees {
 
   // takes the photos of every shape from every angle into one big picture
   private photograph(renderer: THREE.WebGLRenderer, again?: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget {
-    const out = again ?? new THREE.WebGLRenderTarget(FRAME * SIDES * 2, FRAME * 9, {
+    const frame = this.phone ? FRAME_PHONE : FRAME;
+    const out = again ?? new THREE.WebGLRenderTarget(frame * SIDES * 2, frame * 3 * Math.ceil(this.shapes.length / 2), {
       samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
     });
     // past the fourth halving the photos would run into each other
@@ -435,7 +453,7 @@ export class Trees {
     renderer.setRenderTarget(out);
     renderer.clear();
     this.shapes.forEach((shape, k) => {
-      const mesh = new THREE.Mesh(shape.geometry, this.closeMaterial(shape.conifer, true));
+      const mesh = new THREE.Mesh(shape.geometry, this.closeMaterial(shape, true));
       mesh.frustumCulled = false;
       mesh.layers.set(k);
       scene.add(mesh);
@@ -450,7 +468,7 @@ export class Trees {
           camera.updateMatrixWorld();
           camera.layers.set(k);
           // the list is typed for lenses with perspective, but only the matrices, the layer and the viewport get used
-          cameras.push(Object.assign(camera, { viewport: new THREE.Vector4(((k % 2) * SIDES + s) * FRAME, (Math.floor(k / 2) * 3 + t) * FRAME, FRAME, FRAME) }) as unknown as THREE.PerspectiveCamera);
+          cameras.push(Object.assign(camera, { viewport: new THREE.Vector4(((k % 2) * SIDES + s) * frame, (Math.floor(k / 2) * 3 + t) * frame, frame, frame) }) as unknown as THREE.PerspectiveCamera);
         }
       });
     });

@@ -84,8 +84,9 @@ function DataSheet({ game }: { game: Game }) {
         {!made && !lidar.note && <li>The course may have changed since the scan.</li>}
         {!made && <li>The pins aren't the course's real ones. Those move all the time, so I put each one on a flat enough part of its green.</li>}
         {!made && <li>Fairway, green and bunker outlines are drawn by volunteers from photos, so the edges are only as good as the drawing.</li>}
-        <li>{commas(trees)} trees {made ? 'were scattered at random' : 'have measured spots, heights and widths. What kind of tree each one is, is a guess'}.</li>
-        <li>{course?.far ? 'Past the edge of the course the hills, woods, towns and sea follow a rougher map. The single trees and houses out there are made up.' : 'Everything past the edge of the course is made up scenery.'}</li>
+        <li>{commas(trees)} trees {made ? 'were scattered at random' : 'have measured spots, heights and widths. The kind comes from its height, its color in the photo and what is known to grow here'}.</li>
+        <li>{course?.far ? 'Buildings on and right around the course stand where the map has them, but how tall they are is mostly an estimate. Further out the hills, woods, towns and sea follow a rougher map, and the single trees and houses there are made up.' : 'Everything past the edge of the course is made up scenery.'}</li>
+        {course.tees && <li>Tee yardages are from the {course.card || 'scorecard'}. The markers sit on the tee box that fits the card best, and the distances here are measured from them, so the two can differ by a few yards.</li>}
         <li>Flags get drawn up to three times too big and the ball bigger still, so you can find them from far away.</li>
         <li>The flight uses wind tunnel numbers for a golf ball. How the ball rolls in rough and sand is set by feel, and so is how much a shot can miss.</li>
         <li>Greens get measured from one height every {course.height.cell} m, and slopes across two metres. The big tilts are real, but small breaks slip between, so don't read a real putt off this.</li>
@@ -129,11 +130,11 @@ function SettingsSheet({ game }: { game: Game }) {
         <div><dt>← →</dt><dd>aim, with shift for tiny steps</dd></div>
         <div><dt>↑ ↓</dt><dd>power</dd></div>
         <div><dt>Q E</dt><dd>change club</dd></div>
-        <div><dt>Space</dt><dd>hit, skip the shot, or pause the flyover</dd></div>
+        <div><dt>Space</dt><dd>hit, or skip the shot</dd></div>
         <div><dt>C W</dt><dd>look at the clubs, build your own</dd></div>
         <div><dt>V</dt><dd>look at the landing spot</dd></div>
         <div><dt>O G</dt><dd>distances, the green</dd></div>
-        <div><dt>F P</dt><dd>flyover, play</dd></div>
+        <div><dt>P</dt><dd>play the hole</dd></div>
         <div><dt>L</dt><dd>change the time of day</dd></div>
         <div><dt>B N</dt><dd>hole before, next hole</dd></div>
       </dl>

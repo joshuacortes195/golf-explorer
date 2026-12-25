@@ -173,6 +173,28 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
   shared.farShade.value = farShade.texture;
   shared.aroundHalf.value.set(land.halfX + 950, land.halfZ + 950);
 
+  // both photos, scaled to the same size so they can share one slot. the ground's shader is out of room for two
+  let photo: THREE.DataArrayTexture | null = null;
+  const { photos } = land.course;
+  if (photos) {
+    const n = phone ? 1024 : 2048, pages = new Uint8Array(n * n * 8);
+    [photos.course, photos.around].forEach((img, i) => {
+      const g = new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true })!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, n, n);
+      pages.set(g.getImageData(0, 0, n, n).data, i * n * n * 4);
+    });
+    photo = new THREE.DataArrayTexture(pages, n, n, 2);
+    photo.colorSpace = THREE.SRGBColorSpace;
+    photo.magFilter = THREE.LinearFilter;
+    photo.minFilter = THREE.LinearMipmapLinearFilter;
+    photo.generateMipmaps = true;
+    photo.anisotropy = 4;
+    photo.needsUpdate = true;
+    shared.photoMap.value = photo;
+  }
+  shared.photoOn.value = photo ? 1 : 0;
+
   let around: Float32Array | null = null;
   return {
     error: errorMap,
@@ -185,7 +207,7 @@ export function bakeMaps(renderer: THREE.WebGLRenderer, land: Land, trees: Float
       if (around) bakeShade(renderer, farShade, around, shared.aroundHalf.value);
     },
     dispose() {
-      for (const t of [heightMap, farMap, farLand, slope, smoothA, smoothB, shade, farSlope, farShade, errorMap]) t?.dispose();
+      for (const t of [heightMap, farMap, farLand, slope, smoothA, smoothB, shade, farSlope, farShade, errorMap, photo]) t?.dispose();
     },
   };
 }

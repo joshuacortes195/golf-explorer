@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { XZ } from '../course/format.ts';
 import { tiltWords, type HazardAt } from '../course/guide.ts';
+import { teeColor } from '../course/tees.ts';
 import type { Game } from '../game/game.ts';
 import { isRebuilt } from '../course/rebuilt.ts';
 import { useGame } from '../game/store.ts';
@@ -16,17 +18,32 @@ export function Yardages({ game }: { game: Game }) {
   const guide = useGame((s) => s.guide);
   const moved = useGame((s) => s.moved);
   const yards = useGame((s) => s.yards);
+  const tee = useGame((s) => s.tee);
+  const fromTee = useGame((s) => s.fromTee);
+  const sets = useGame((s) => s.course?.tees) ?? [];
+  const spots = useGame((s) => s.course?.holes[s.hole]?.tees) ?? [];
   const [open, setOpen] = useState(() => window.innerWidth > 700 && window.innerHeight > 620);
   if (!guide) return null;
   const { green, hazards } = guide;
+  const fromWhere = moved ? 'your spot' : sets[tee] ? `the ${sets[tee].name} tee` : 'the tee';
   const climb = Math.round(yards ? green.rise / 0.3048 : green.rise);
   const plays = count(green.plays, yards) - count(green.middle, yards);
   return (
     <section className="yardages" aria-label="Distances">
       <div className="from">
-        <span>{moved ? 'From your spot' : 'From the tee'}, {yards ? 'yards' : 'metres'}</span>
+        <span>From {fromWhere}, {yards ? 'yards' : 'metres'}</span>
         {moved && <button type="button" className="link" onClick={() => game.measureFrom(null)}>Back to the tee</button>}
       </div>
+      {sets.length > 1 && (
+        <div className="tees" role="group" aria-label="Tees">
+          {sets.map((t, i) => spots[i] && (
+            <button key={t.name} type="button" className="tee-pick" aria-pressed={tee === i} aria-label={`${t.name} tee, ${spots[i].yards} yards`} onClick={() => game.pickTee(i)}>
+              <i style={{ background: teeColor(t.color) }} aria-hidden="true" />{yards ? spots[i].yards : count(spots[i].yards * YARD, false)}
+            </button>
+          ))}
+        </div>
+      )}
+      {moved && <p className="quiet">{count(fromTee, yards)} from {sets[tee] ? `the ${sets[tee].name} tee` : 'the tee'} to your spot</p>}
       <dl className="fmb" aria-live="polite">
         <div><dt>Front</dt><dd>{green.on ? 'On' : count(green.front, yards)}</dd></div>
         <div className="mid"><dt>Middle</dt><dd>{count(green.middle, yards)}</dd></div>
@@ -79,25 +96,50 @@ export function GreenCard() {
   );
 }
 
-// the labels that float over the bunkers and water, plus the one on the spot you tapped
+// the labels that float over the course: front and back of the green, where each bunker starts and ends, and the tees to pick from
 export function Marks({ game }: { game: Game }) {
+  const measuring = useGame((s) => s.screen === 'explore' && s.mode === 'orbit' && !s.bag);
   const guide = useGame((s) => (s.screen === 'explore' && s.mode === 'orbit' && !s.bag ? s.guide : null));
   const spot = useGame((s) => (s.screen === 'explore' && s.mode === 'green' && !s.bag ? s.spot : null));
+  const moved = useGame((s) => s.moved);
+  const fromTee = useGame((s) => s.fromTee);
+  const tee = useGame((s) => s.tee);
+  const sets = useGame((s) => s.course?.tees);
+  const spots = useGame((s) => s.course?.holes[s.hole]?.tees);
   const yards = useGame((s) => s.yards);
   const box = useRef<HTMLDivElement>(null);
-  const list = guide?.hazards ?? [];
+
+  // the first ones in the list win when two would cover each other. a bunker's two numbers fold into one label from far away
+  const marks: { key: string; at: XZ; mate?: string; show: ReactNode }[] = [];
+  if (spot) marks.push({ key: 'slope', at: spot.at, show: <span className="tag slope">{(spot.slope * 100).toFixed(1)}%</span> });
+  if (guide && measuring) {
+    const { green, hazards } = guide;
+    if (moved) marks.push({ key: 'spot', at: moved, show: <span className="tag spot">{count(fromTee, yards)} from tee</span> });
+    if (sets && spots) {
+      // the picked one first, so it's the one that stays when they're too close together
+      const order = sets.map((_, i) => i).toSorted((a, b) => Number(b === tee) - Number(a === tee));
+      for (const i of order) {
+        const s = spots[i];
+        if (s) marks.push({ key: `tee${i}`, at: s.at, show: (
+          <button type="button" tabIndex={-1} className="tag tee" aria-pressed={i === tee} onClick={() => game.pickTee(i)}>
+            <i style={{ background: teeColor(sets[i].color) }} />{sets[i].name}
+          </button>
+        ) });
+      }
+    }
+    if (!green.on) marks.push({ key: 'front', at: green.frontAt, show: <span className="tag edge">{count(green.front, yards)}<small> front</small></span> });
+    marks.push({ key: 'back', at: green.backAt, show: <span className="tag edge">{count(green.back, yards)}<small> back</small></span> });
+    hazards.forEach((h, i) => {
+      marks.push({ key: `r${i}`, at: h.reachAt, mate: `c${i}`, show: <span className={`tag edge ${h.kind}`}>{count(h.reach, yards)}<span className="rest"> to {count(h.carry, yards)}</span></span> });
+      marks.push({ key: `c${i}`, at: h.carryAt, show: <span className={`tag edge ${h.kind}`}>{count(h.carry, yards)}</span> });
+    });
+  }
 
   // hands every label and its place to the stage, which moves them each frame
   useEffect(() => {
     const els = [...(box.current?.children ?? [])] as HTMLElement[];
-    const places = spot ? [spot.at] : list.map((h) => h.at);
-    game.stage.setMarks(els.map((el, i) => ({ el, at: places[i] })));
+    game.stage.setMarks(els.map((el, i) => ({ el, at: marks[i].at, mate: marks.findIndex((m) => m.key === marks[i].mate) })));
     return () => game.stage.setMarks([]);
   });
-  return (
-    <div className="tags" aria-hidden="true" ref={box}>
-      {spot ? <div className="tag-at"><span className="tag slope">{(spot.slope * 100).toFixed(1)}%</span></div>
-        : list.map((h, i) => <div key={i} className="tag-at"><span className={`tag ${h.kind}`}>{count(h.reach, yards)} to {count(h.carry, yards)}</span></div>)}
-    </div>
-  );
+  return <div className="tags" aria-hidden="true" ref={box}>{marks.map((m) => <div key={m.key} className="tag-at">{m.show}</div>)}</div>;
 }

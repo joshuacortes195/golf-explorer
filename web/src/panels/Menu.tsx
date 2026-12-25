@@ -6,7 +6,7 @@ import { Icon } from './icons.tsx';
 // "Pebble Beach Golf Links" is plenty as "Pebble Beach" in a small box, the whole name is right under the list
 const short = (name: string) => name.replace(/ Golf (Course|Club|Links)$| Course$/, '');
 
-// the first screen: pick a course, then open its guide, fly it or play it
+// the first screen: pick a course, then open its guide or play it
 export function Menu({ game }: { game: Game }) {
   const courses = useGame((s) => s.courses);
   const course = useGame((s) => s.course);
@@ -27,7 +27,7 @@ export function Menu({ game }: { game: Game }) {
     <main className="menu" data-arriving={arriving ?? undefined}>
       <div className="menu-box">
         <h1 className="title" ref={title}>Golf Explorer</h1>
-        <p className="lead">{made ? 'A made up course to try things on. Fly it, then play it.' : 'A guide to real courses, measured by laser from the air. How far to the green and every bunker, and which way each green falls.'}</p>
+        <p className="lead">{made ? 'A made up course to try things on.' : 'A guide to real courses, measured by laser from the air. How far to the green and every bunker, and which way each green falls.'}</p>
         {courses.length > 1 && (
           <ul className="courses" aria-label="Courses">
             {courses.map((c) => (
@@ -46,7 +46,6 @@ export function Menu({ game }: { game: Game }) {
         </div>
         <div className="row">
           <button type="button" className="button solid" onClick={() => game.explore('orbit')}>Open the guide</button>
-          <button type="button" className="button" onClick={() => game.explore('fly')}>Fly it</button>
           <button type="button" className="button" onClick={() => game.play()}>Play it</button>
           <button type="button" className="button" onClick={() => game.openShop()}>Clubs and fitting</button>
           <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>

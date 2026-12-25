@@ -6,8 +6,8 @@ import type { ModelInfo } from '../render/models.ts';
 
 export type Screen = 'loading' | 'menu' | 'explore' | 'play';
 export type Panel = 'data' | 'settings' | 'holes' | 'score' | null;
-// flyover, the yardage guide, and the green up close
-export type Mode = 'fly' | 'orbit' | 'green';
+// the yardage guide, and the green up close
+export type Mode = 'orbit' | 'green';
 
 // what the last shot did, shown in a small line over the dock
 export type Note = { title: string; detail: string; bad?: boolean } | null;
@@ -25,12 +25,14 @@ export type State = {
   made: boolean;
   hole: number;
   mode: Mode;
-  flown: number;
-  flying: boolean;
+  // which set of tees everything starts from, counted from the back ones
+  tee: number;
   panel: Panel;
   // the guide: distances from the tee or from a tapped spot, how the green reads, and the slope where someone tapped it
   guide: { green: GreenAt; hazards: HazardAt[] } | null;
-  moved: boolean;
+  // the tapped spot everything is measured from, null for the tee, and how far the tee is from it
+  moved: XZ | null;
+  fromTee: number;
   read: GreenRead | null;
   spot: { at: XZ; slope: number } | null;
   // the club viewer: which model it shows, or null when it's closed. specs are the modeled clubs' own numbers
@@ -68,7 +70,7 @@ export type State = {
 
 let state: State = {
   screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
-  hole: 0, mode: 'fly', flown: 0, flying: false, panel: null, guide: null, moved: false, read: null, spot: null, bag: null, shop: false, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
+  hole: 0, mode: 'orbit', tee: 0, panel: null, guide: null, moved: null, fromTee: 0, read: null, spot: null, bag: null, shop: false, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
   yards: true, stimp: 10, windMax: 4, puttLine: true, light: 'golden', errorMap: false, hasError: false,
 };

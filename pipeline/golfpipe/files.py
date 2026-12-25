@@ -98,7 +98,11 @@ def problems(folder: Path):
         return bad
     c = json.loads((folder / "course.json").read_text())
     want = {"id", "name", "place", "origin", "size", "height", "error", "surface", "trees", "far", "holes", "lidar", "credits"}
-    need(set(c) == want, f"wrong keys {set(c) ^ want}")
+    # courses that went through dress.py have a few more
+    dressed = "things" in c
+    if dressed:
+        want |= {"things", "photo"}
+    need(set(c) - {"tees", "card"} == want, f"wrong keys {set(c) ^ want}")
     need(set(c["origin"]) == {"lat", "lon", "epsg", "e0", "n0"}, "origin keys")
     need(set(c["height"]) == {"file", "cols", "rows", "cell", "min", "scale"}, "height keys")
     need(set(c["error"]) == {"file", "cols", "rows", "cell", "scale"}, "error keys")
@@ -147,7 +151,12 @@ def problems(folder: Path):
     nums = [x["number"] for x in c["holes"]]
     need(nums == sorted(set(nums)), "hole numbers out of order or doubled")
     for x in c["holes"]:
-        need(set(x) == {"number", "par", "line", "tee", "pin", "pinSlope", "green"}, f"hole {x['number']} keys")
+        keys = {"number", "par", "line", "tee", "pin", "pinSlope", "green"} | ({"tees"} if "tees" in c else set())
+        need(set(x) == keys, f"hole {x['number']} keys")
+        # every tee on the card needs a spot on every hole
+        need(len(x.get("tees", [])) == len(c.get("tees", [])), f"hole {x['number']} is missing tees")
+        for t in x.get("tees", []):
+            need(abs(t["at"][0]) <= sx / 2 and abs(t["at"][1]) <= sz / 2, f"hole {x['number']} tee leaves the box")
         need(3 <= x["par"] <= 6, f"hole {x['number']} par")
         need(len(x["line"]) >= 2 and len(x["green"]) >= 3, f"hole {x['number']} shapes")
         for a, b in x["line"] + x["green"] + [x["tee"], x["pin"]]:
@@ -160,6 +169,19 @@ def problems(folder: Path):
         need(x["tee"] == x["line"][0], f"hole {x['number']} tee isn't the start of the line")
     need(any("OpenStreetMap" in t for t in c["credits"]), "OpenStreetMap credit missing")
     need(any("USGS" in t or "Geological" in t for t in c["credits"]), "USGS credit missing")
+    # the card's own totals have to match its holes
+    for i, t in enumerate(c.get("tees", [])):
+        need(sum(x["tees"][i]["yards"] for x in c["holes"]) == t["total"], f"{t['name']} tee yards don't add up")
+    if dressed:
+        kinds = np.fromfile(folder / c["trees"]["kinds"], np.uint8)
+        need(kinds.size == len(trees) * 2, "kinds file size")
+        need(kinds[::2].max(initial=0) < 8, "unknown kind of plant")
+        for name in (c["photo"]["file"], c["photo"]["around"]):
+            need((folder / name).exists(), f"no {name}")
+        built = json.loads((folder / c["things"]).read_text())
+        need(set(built) == {"buildings", "things"}, "things keys")
+        need(all(b["tall"] > 0 and len(b["at"]) >= 6 for b in built["buildings"]), "bad building")
+        need(any("Agriculture" in t for t in c["credits"]), "photo credit missing")
     index = json.loads((folder.parent / "index.json").read_text())
     need(any(r == {k: c[k] for k in ("id", "name", "place")} for r in index), "not in index.json")
     return bad

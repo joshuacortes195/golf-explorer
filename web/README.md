@@ -2,7 +2,7 @@
 
 ![The 7th at Pebble Beach from the air, a small green on a point with cliffs and surf around it](public/preview.jpg)
 
-A guide to real golf courses in 3D, built from public laser scans of the ground: how far it is to the green and every bunker, and which way each green falls. You can fly the holes, play them, and build your own clubs. Seven courses are in it, from Pebble Beach and Torrey Pines South to Goose Creek, with hills and trees where the scan found them and a ball that flies on published wind tunnel and test range numbers.
+A guide to real golf courses in 3D, built from public laser scans of the ground: how far it is to the green and every bunker, and which way each green falls. You can pick your tees, look around freely, play the holes, and build your own clubs. Seven courses are in it, from Pebble Beach and Torrey Pines South to Goose Creek, with hills and trees where the scan found them, the real buildings and landmarks around them, and a ball that flies on published wind tunnel and test range numbers.
 
 ```
 npm install
@@ -17,7 +17,7 @@ It's Vite, React, TypeScript and three.js. No backend, no keys, no accounts, and
 
 ## Links
 
-The address follows along, so copying it (or the share button) opens the same place again. `course` is the folder name, `hole` counts from 1, `view` is `look` (distances), `green`, `fly` or `play`. A paused flyover adds `at`, from 0 to 1, and looking around adds `eye`: the spot (x and z in metres), turn, tilt and distance. Playing always starts from the tee.
+The address follows along, so copying it (or the share button) opens the same place again. `course` is the folder name, `hole` counts from 1, `view` is `look` (distances), `green` or `play`, and looking around adds `eye`: the spot (x and z in metres), turn, tilt and distance. Playing always starts from the tee.
 
 `?course=practice` opens a made up three hole course that gets built in the browser in the same format as the real ones. It's also what you get when there are no course files.
 
@@ -33,7 +33,9 @@ The address follows along, so copying it (or the share button) opens the same pl
 
 ## The guide
 
-**Distances** are straight lines on the map, from the tee or from wherever you tap. Front and back are where the line through the middle of the green crosses its edge. Bunkers and water come from the painted surface grid: every patch near the hole gets found, and the two numbers are its closest and farthest edge from where you stand, so what it takes to reach it and to clear it. A patch that's clearly closer to another hole is left out. "Plays about" adds a yard for every yard of climb and takes one off for a drop, the rule of thumb golfers use. It leaves out wind and temperature.
+**Tees** are the ones on the scorecard, in their own colors. The buttons float over the real tee boxes, and picking one moves every number, and where a round starts, to that tee. The markers sit on the tee box that fits the card's yards best. The straight line from there is often a few yards off the card, since cards measure along the hole.
+
+**Distances** are straight lines on the map, from the tee or from wherever you tap. Tap a spot and one line goes to the green and another back to the tee, with the yards on both. The front number sits on the front edge of the green or bunker and the back number on the back edge, and they fold into one label when you're too far away to tell them apart. Front and back are where the line through the middle of the green crosses its edge. Bunkers and water come from the painted surface grid: every patch near the hole gets found, and the two numbers are its closest and farthest edge from where you stand, so what it takes to reach it and to clear it. A patch that's clearly closer to another hole is left out. "Plays about" adds a yard for every yard of climb and takes one off for a drop, the rule of thumb golfers use. It leaves out wind and temperature.
 
 **Greens** are colored by slope, measured across two metres so one bad laser point can't make a slope up. White lines are 10 cm of height apart and the arrows point the way a ball rolls. The words on the card, like "back to front", come from laying one flat plane through the whole green as you come in. A green that was rebuilt after the scan won't match, so the card says which year it was measured, and four at Pebble Beach that I know were redone say they're out of date.
 
@@ -85,6 +87,7 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 ## The picture
 
 - the ground is one 32 by 32 square drawn a few hundred times, bigger the further out it is, and it slides between sizes so there are no pops or cracks
+- eight kinds of plants: leafy trees, firs, pines, cypress, eucalyptus, palms, shrubs and cane. Cane stands in walls thousands of stalks deep, so it turns into its flat version much sooner than a tree does
 - far trees are photos of the near ones, taken at startup from 8 sides and 3 heights with the sun already on them
 - three times of day: golden hour, afternoon and a misty dawn, in the settings or with the L key. The sun stands still in each one, so every tree's shadow gets painted into a map of the course. Changing the time of day only redoes the sky, the tree photos and the shadow maps, about 0.15 s on my laptop, and your round goes on
 - sun rays between the trees when you look toward the sun, and at dawn a low mist that lies in the dips. The mist is added up exactly along each line of sight, no steps
@@ -101,7 +104,7 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 
 ## What isn't real
 
-What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree is a guess from its shape. Past the edge of the course, the shape of the land, the woods, the built up areas and the sea come from the `far` block when the file has one. The single trees and houses out there are made up. Without that block all of it is made up and fades into mist. How cliffs, beaches and surf look is made up as well: anything steep and wild is painted as sandstone and anything within a few metres of sea level as sand. Small trees on faces steeper than 45 degrees get left out, the scan mostly sees the cliff there. The pins aren't the course's real ones. The swing is made up too, it only shows the hit, and the physics never looks at it. The page says all this too, under the info button, with the scan's year and error read from the file.
+What the course file measured is real: the ground, and where the trees are, how tall and how wide. The kind of tree comes from its height, its color in an aerial photo and what's known to grow at that course, nobody walked around and checked. The buildings, power lines, fences and bridges stand where OpenStreetMap or the photo has them, and how tall they are is mostly an estimate. The ground's colors come from the photo, taken in May 2024 (August 2023 at Chambers Bay). Past the edge of the course, the shape of the land, the woods, the built up areas and the sea come from the `far` block when the file has one. The single trees and the houses further out are made up. Without that block all of it is made up and fades into mist. How cliffs, beaches and surf look is made up as well: anything steep and wild is painted as sandstone and anything within a few metres of sea level as sand. Small trees on faces steeper than 45 degrees get left out, the scan mostly sees the cliff there. The pins aren't the course's real ones. The swing is made up too, it only shows the hit, and the physics never looks at it. The page says all this too, under the info button, with the scan's year and error read from the file.
 
 ## Sources
 
@@ -114,4 +117,6 @@ What the course file measured is real: the ground, and where the trees are, how 
 - B. W. Holmes, Putting: how a golf ball and hole interact, American Journal of Physics 59, 1991, for the 1.6 m/s. I took the number from later papers that quote it
 - Ground: U.S. Geological Survey 3D Elevation Program. Holes and surfaces: © OpenStreetMap contributors, ODbL
 - Torrey Pines was scanned in 2014 and its map is newer than the 2019 rehab, so a few bunkers don't sit in a dip
+- Aerial photos: USDA National Agriculture Imagery Program, public domain, hosted by Microsoft Planetary Computer
+- Tees and yards: the clubs' and cities' own scorecards, except Pebble Beach (GolfPass) and Los Verdes (GolfingRecord)
 - Land around the course: USGS 3DEP heights and NLCD 2021 land cover, public domain. Sea level: NOAA tide gauges

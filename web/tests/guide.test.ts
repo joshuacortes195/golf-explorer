@@ -14,7 +14,7 @@ function field(slopeX = 0, slopeZ = 0, paint: (x: number, z: number) => number =
   const c = 2 * (N - 1);
   for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) surface[j * c + i] = paint((i + 0.5) / 2 - 200, (j + 0.5) / 2 - 200);
   const info = { height: { cols: N, rows: N, cell: 1, min: 0, scale: 0.001 }, surface: { cols: c, rows: c, cell: 0.5 }, error: null } as unknown as CourseInfo;
-  return new Land({ info, heights, surface, error: null, trees: new Float32Array(0), far: null, made: true });
+  return new Land({ info, heights, surface, error: null, kinds: null, things: null, photos: null, trees: new Float32Array(0), far: null, made: true });
 }
 const green: XZ[] = [[-10, -160], [10, -160], [10, -130], [-10, -130]];
 const hole: Hole = { number: 1, par: 4, line: [[0, 150], [0, 0], [0, -145]], tee: [0, 150], pin: [0, -145], green };
@@ -114,7 +114,7 @@ it.skipIf(!list.length)('only calls a green rebuilt on a course and hole that ex
 describe.skipIf(!list.length).each(list)('the guide on $name', ({ id }) => {
   const read = (f: string) => { const b = readFileSync(new URL(`${id}/${f}`, root)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
   const info = JSON.parse(readFileSync(new URL(`${id}/course.json`, root), 'utf8')) as CourseInfo;
-  const land = new Land({ info, made: false, error: null, heights: new Uint16Array(read(info.height.file)), surface: new Uint8Array(read(info.surface.file)), trees: new Float32Array(0), far: null });
+  const land = new Land({ info, made: false, error: null, kinds: null, things: null, photos: null, heights: new Uint16Array(read(info.height.file)), surface: new Uint8Array(read(info.surface.file)), trees: new Float32Array(0), far: null });
   it('gives every hole sensible numbers', () => {
     let bunkers = 0;
     for (const h of info.holes) {
