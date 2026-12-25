@@ -11,6 +11,7 @@ export type Build = {
 
 export const headsOf = (kind: Kind) => HEADS.filter((h) => h.kind === kind);
 export const shaftsOf = (kind: Kind) => SHAFTS.filter((s) => s.kinds.includes(kind));
+export const gripsOf = (kind: Kind) => GRIPS.filter((g) => (kind === 'putter') === !!g.putter);
 const pick = <T>(list: readonly T[], i: number): T => list[Math.min(list.length - 1, Math.max(0, Math.round(i) || 0))];
 
 export type Parts = { head: Head; option: Option; shaft: Shaft; flex: Flex; grip: Grip; size: Grip['sizes'][number]; color: string };
@@ -18,18 +19,20 @@ export type Parts = { head: Head; option: Option; shaft: Shaft; flex: Flex; grip
 export function partsOf(b: Build): Parts {
   const head = HEADS.find((h) => h.id === b.head) ?? HEADS[0];
   const shaft = shaftsOf(head.kind).find((s) => s.id === b.shaft) ?? shaftsOf(head.kind)[0];
-  const grip = GRIPS.find((g) => g.id === b.grip) ?? GRIPS[0];
+  const grip = gripsOf(head.kind).find((g) => g.id === b.grip) ?? gripsOf(head.kind)[0];
   return { head, option: pick(head.options, b.option), shaft, flex: pick(shaft.flexes, b.flex), grip, size: pick(grip.sizes, b.size), color: pick(GRIP_COLORS, b.color).hex };
 }
 
 // a sensible first club of a kind: the 7 iron or the middle loft, a stiff shaft, a standard grip
 export function startBuild(kind: Kind, head = headsOf(kind)[0], from?: Build): Build {
-  const seven = head.options.findIndex((o) => o.name === '7' || o.name === '56°' || o.name === '10.5°' || o.name === '10°');
+  const seven = head.options.findIndex((o) => o.name === '7' || o.name === '56°' || o.name === '10.5°' || o.name === '10°' || o.name === '34 in');
   const shaft = (from && shaftsOf(kind).find((s) => s.id === from.shaft)) ?? shaftsOf(kind)[0];
+  // putters have their own grips, so one only carries over to a club it fits
+  const grip = gripsOf(kind).find((g) => g.id === from?.grip) ?? gripsOf(kind)[0];
   const stiff = shaft.flexes.findIndex((x) => /^s/i.test(x.name) && !/soft/i.test(x.name));
   return {
     head: head.id, option: Math.max(0, seven), shaft: shaft.id, flex: from?.shaft === shaft.id ? from.flex : Math.max(0, stiff),
-    grip: from?.grip ?? GRIPS[0].id, size: from?.size ?? 0, color: from?.color ?? 0, longer: from?.longer ?? 0, upright: from?.upright ?? 0,
+    grip: grip.id, size: from?.grip === grip.id ? from.size : 0, color: from?.color ?? 0, longer: from?.longer ?? 0, upright: from?.upright ?? 0,
   };
 }
 
@@ -41,7 +44,8 @@ export function specsOf(b: Build) {
   return {
     ...p, bends, length: p.option.length + b.longer, lie: p.option.lie === undefined ? null : p.option.lie + (bends ? b.upright : 0),
     shaftAndGrip: top, total: p.option.grams === undefined ? null : p.option.grams + top,
-    name: `${p.head.brand} ${p.head.name}${/^\d$|^[A-Z]W$/.test(p.option.name) ? ` ${p.option.name}${/^\d$/.test(p.option.name) ? ' iron' : ''}` : ` ${p.option.name}`}`,
+    // a putter's options are only lengths, those stay out of its name
+    name: p.head.kind === 'putter' ? `${p.head.brand} ${p.head.name}` : `${p.head.brand} ${p.head.name}${/^\d$|^[A-Z]W$/.test(p.option.name) ? ` ${p.option.name}${/^\d$/.test(p.option.name) ? ' iron' : ''}` : ` ${p.option.name}`}`,
   };
 }
 
@@ -53,7 +57,7 @@ export function readBuild(v: unknown): Build | null {
   if (!head) return null;
   const n = (k: string, lo: number, hi: number) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.min(hi, Math.max(lo, o[k])) : 0);
   const shaft = shaftsOf(head.kind).find((s) => s.id === o.shaft) ?? shaftsOf(head.kind)[0];
-  const grip = GRIPS.find((g) => g.id === o.grip) ?? GRIPS[0];
+  const grip = gripsOf(head.kind).find((g) => g.id === o.grip) ?? gripsOf(head.kind)[0];
   return {
     head: head.id, option: Math.round(n('option', 0, head.options.length - 1)), shaft: shaft.id, flex: Math.round(n('flex', 0, shaft.flexes.length - 1)),
     grip: grip.id, size: Math.round(n('size', 0, grip.sizes.length - 1)), color: Math.round(n('color', 0, GRIP_COLORS.length - 1)), longer: n('longer', -1.5, 1.5), upright: n('upright', -4, 5),

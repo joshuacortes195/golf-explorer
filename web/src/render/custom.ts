@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadHead, loadModel, type Carved, type Model } from './models.ts';
+import { loadHead, loadModel, type Carved, type Model, type Sort } from './models.ts';
 
 // what a custom club looks like: which head, what the shaft and grip are painted, and how much longer than the model it is
 // carved is the real head's own model when there is one, and head is the plain one it falls back to
@@ -7,6 +7,8 @@ export type Look = { head: string; carved?: string; steel: boolean; shaft: strin
 
 // the iron models come on steel shafts, this one has the same shaft in graphite
 const GRAPHITE = 'shopIronGraphite';
+// which sort of club it is, going by the plain model
+export const sortOf = (look: Look): Sort => (/iron|wedge/i.test(look.head) ? 'iron' : look.head === 'putter' ? 'putter' : 'wood');
 const isShaft = (o: THREE.Object3D) => o.name === 'shaft', isGrip = (o: THREE.Object3D) => o.name === 'grip';
 
 // puts a club together from the models: the head off one, the shaft off another when it has to be, everything in its own paint
@@ -14,7 +16,7 @@ export async function customClub(look: Look): Promise<Model> {
   const base = await loadModel(look.head);
   const other = !look.steel && /iron|wedge/i.test(look.head) ? await loadModel(GRAPHITE) : null;
   const object = base.object.clone();
-  const carved = look.carved ? await loadHead(look.carved, !/iron|wedge/i.test(look.head)) : null;
+  const carved = look.carved ? await loadHead(look.carved, sortOf(look)) : null;
   if (carved) swapHead(object, carved, base.info.length);
   const longer = look.length - base.info.length;
   if (other) {
@@ -47,7 +49,7 @@ export async function customClub(look: Look): Promise<Model> {
 }
 
 // how far up the shaft's line the hosel ends, measured from the ground
-const HOSEL = { wood: 0.078, iron: 0.062 };
+const HOSEL = { wood: 0.078, iron: 0.062, putter: 0.07 };
 const collar = new THREE.MeshPhysicalMaterial({ color: 0x060607, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.15 });
 const mark = new THREE.MeshStandardMaterial({ color: 0xb9b9b6, roughness: 0.45 });
 const spun = (list: [number, number][]) => new THREE.LatheGeometry(list.map(([r, y]) => new THREE.Vector2(r / 1000, y / 1000)), 48);
@@ -73,9 +75,20 @@ function collarOf(wood: boolean) {
 // takes the plain head off a club and puts a carved one on
 function swapHead(object: THREE.Object3D, carved: Carved, length: number) {
   object.remove(...object.children.filter((part) => !isShaft(part) && !isGrip(part)));
-  const at = -length + (carved.wood ? HOSEL.wood : HOSEL.iron);
+  const at = -length + HOSEL[carved.sort];
+  // the plain putter's own neck is taller, so its shaft gets pulled down into the new one
+  const shaft = object.children.find(isShaft);
+  if (shaft && carved.sort === 'putter') {
+    const { min, max } = new THREE.Box3().setFromObject(shaft);
+    // its top end stays up inside the grip
+    const top = max.y + 0.03, k = (at - 0.006 - top) / (min.y - max.y);
+    shaft.scale.y *= k;
+    shaft.position.y = top - max.y * k;
+  }
   const head = new THREE.Group();
-  head.add(carved.object.clone(), collarOf(carved.wood));
+  head.add(carved.object.clone());
+  // a putter's shaft goes straight into its neck
+  if (carved.sort !== 'putter') head.add(collarOf(carved.sort === 'wood'));
   head.position.y = at;
   object.add(head);
 }

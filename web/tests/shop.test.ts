@@ -17,17 +17,18 @@ describe('the shelves', () => {
       expect(h.from).toMatch(/^https:/);
       expect(existsSync(new URL(`../public/models/${h.model}.glb`, import.meta.url)), h.model).toBe(true);
       for (const o of h.options) {
-        expect(o.length, h.id).toBeGreaterThan(34);
+        const putter = h.kind === 'putter';
+        expect(o.length, h.id).toBeGreaterThan(putter ? 32 : 34);
         expect(o.length, h.id).toBeLessThanOrEqual(46);
-        expect(o.loft, h.id).toBeGreaterThan(7);
-        if (o.lie !== undefined) expect(Math.abs(o.lie - 60), h.id).toBeLessThan(5);
+        expect(o.loft, h.id).toBeGreaterThan(putter ? 1 : 7);
+        if (o.lie !== undefined) expect(Math.abs(o.lie - (putter ? 70 : 60)), h.id).toBeLessThan(5);
         if (o.cc) expect(o.cc, h.id).toBeLessThanOrEqual(460);
       }
       // through a set the loft goes up and the club never gets longer, a heavenwood is the odd one out
-      const set = h.options.filter((o) => o.name !== 'Heavenwood');
+      const set = h.kind === 'putter' ? [] : h.options.filter((o) => o.name !== 'Heavenwood');
       for (let i = 1; i < set.length; i++) { expect(set[i].loft).toBeGreaterThan(set[i - 1].loft); expect(set[i].length).toBeLessThanOrEqual(set[i - 1].length); }
     }
-    for (const s of SHAFTS) for (const x of s.flexes) { expect(x.grams, s.id).toBeGreaterThan(35); expect(x.grams, s.id).toBeLessThan(135); }
+    for (const s of SHAFTS) for (const x of s.flexes) { expect(x.grams, s.id).toBeGreaterThan(35); expect(x.grams, s.id).toBeLessThan(s.kinds.includes('putter') ? 170 : 135); }
   });
 });
 
@@ -41,6 +42,13 @@ describe('putting a club together', () => {
   });
   it('has a model file for every carved head', () => {
     for (const h of HEADS) if (h.carved) expect(existsSync(`public/models/heads/${h.carved}.glb`), h.id).toBe(true);
+  });
+  it('keeps putter grips on putters and swing grips off them', () => {
+    const driver = startBuild('driver'), putter = startBuild('putter', undefined, driver);
+    expect(partsOf(putter).grip.putter).toBe(true);
+    expect(partsOf(startBuild('iron', undefined, putter)).grip.putter).toBeUndefined();
+    expect(partsOf({ ...putter, grip: driver.grip }).grip.putter).toBe(true);
+    expect(specsOf(putter).name).toBe('Scotty Cameron Newport 2');
   });
   it('leaves the total out when nobody says what the head weighs', () => {
     const b = startBuild('driver', HEADS.find((h) => h.id === 'callaway-elyte'));

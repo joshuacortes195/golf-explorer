@@ -1,9 +1,9 @@
 // the workshop's shelves: real heads, shafts and grips with the numbers their makers publish. anything a page didn't say is
 // left out here, never filled in. read on 2026-12-24, the page each one came from is in `from`
 
-export type Kind = 'driver' | 'fairway' | 'hybrid' | 'iron' | 'wedge';
+export type Kind = 'driver' | 'fairway' | 'hybrid' | 'iron' | 'wedge' | 'putter';
 export const KINDS: { id: Kind; name: string }[] = [
-  { id: 'driver', name: 'Driver' }, { id: 'fairway', name: 'Fairway' }, { id: 'hybrid', name: 'Hybrid' }, { id: 'iron', name: 'Irons' }, { id: 'wedge', name: 'Wedge' },
+  { id: 'driver', name: 'Driver' }, { id: 'fairway', name: 'Fairway' }, { id: 'hybrid', name: 'Hybrid' }, { id: 'iron', name: 'Irons' }, { id: 'wedge', name: 'Wedge' }, { id: 'putter', name: 'Putter' },
 ];
 
 // one loft or one iron of a head. degrees, inches, grams
@@ -26,7 +26,7 @@ export type Head = {
 };
 export type Flex = { name: string; grams: number; torque?: number };
 export type Shaft = { id: string; kinds: Kind[]; brand: string; name: string; steel: boolean; color: string; band: string; launch?: string; spin?: string; flexes: Flex[]; from: string };
-export type Grip = { id: string; brand: string; name: string; about: string; sizes: { name: string; grams: number }[]; from: string };
+export type Grip = { id: string; putter?: true; brand: string; name: string; about: string; sizes: { name: string; grams: number }[]; from: string };
 
 const PING = 'https://ping.com/en-us/clubs/';
 const CW = 'https://www.callawaygolf.com/golf-clubs/';
@@ -35,6 +35,9 @@ const FUJI = 'https://fujikuragolf.com/woods/ventus-tr';
 const lofts = (list: number[], rest: Omit<Option, 'name' | 'loft'>): Option[] => list.map((l) => ({ name: `${l}°`, loft: l, ...rest }));
 // name, length, loft, lie, balance
 const row = (list: [string, number, number, number, string?][]): Option[] => list.map(([name, length, loft, lie, balance]) => ({ name, length, loft, lie, balance }));
+
+// both putters come in the same three lengths
+const PUTTS = [33, 34, 35];
 
 export const HEADS: readonly Head[] = [
   { id: 'tm-qi4d', kind: 'driver', brand: 'TaylorMade', name: 'Qi4D', type: 'All round, four weights to move', model: 'driver', carved: 'qi4d', usual: true, lies: '56° to 60°', adjusts: '4° sleeve', shop: true, from: 'https://www.tgw.com/p/taylormade-qi4d-driver/-/YT0xMDEzMzQx',
@@ -80,9 +83,13 @@ export const HEADS: readonly Head[] = [
 
   { id: 'titleist-t100', kind: 'iron', brand: 'Titleist', name: 'T100', type: 'Forged, for good ball strikers', model: 'iron7', carved: 't100', usual: true, from: 'https://mediacenter.titleist.com/en-US/251760-titleist-launches-new-t-series-iron-lineup/',
     options: ([['3', 39, 20], ['4', 38.5, 23], ['5', 38, 26], ['6', 37.5, 29], ['7', 37, 33], ['8', 36.5, 37], ['9', 36, 41], ['PW', 35.75, 45], ['W', 35.5, 49]] as const).map(([name, length, loft]) => ({ name, length, loft })) },
+  { id: 'srixon-zxi7', kind: 'iron', brand: 'Srixon', name: 'ZXi7', type: 'Forged, for good ball strikers', model: 'iron7', carved: 'zxi7', from: 'https://us.dunlopsports.com/srixon/clubs/irons/zxi7-irons/zxi7-irons/ZXI7IRN.html',
+    options: row([['3', 39.25, 20, 60], ['4', 38.75, 22, 60.5], ['5', 38.25, 25, 61], ['6', 37.75, 28, 61.5], ['7', 37.25, 32, 62], ['8', 36.75, 36, 62.5], ['9', 36.25, 41, 63], ['PW', 35.75, 46, 63.5]]) },
+  { id: 'tm-p770', kind: 'iron', brand: 'TaylorMade', name: 'P770 (2024)', type: 'Hollow and compact', model: 'iron7', carved: 'p770', shop: true, from: 'https://www.golfgalaxy.com/p/taylormade-2024-p770-irons-24tymmp77025s4pwxirn/24tymmp77025s4pwxirn',
+    options: row([['3', 39, 19, 60.5, 'D2'], ['7', 37, 33, 62.5, 'D2'], ['PW', 35.75, 45, 64, 'D3']]) },
   { id: 'ping-blueprint-s', kind: 'iron', brand: 'PING', name: 'Blueprint S', type: 'Thin, for good ball strikers', model: 'shopIronBlade', from: `${PING}irons/blueprint-s`,
     options: row([['3', 39, 19, 59, 'D2'], ['4', 38.5, 22.5, 59.8, 'D2'], ['5', 38, 26, 60.5, 'D2'], ['6', 37.5, 29.5, 61.3, 'D2'], ['7', 37, 33, 62, 'D2'], ['8', 36.5, 37, 62.8, 'D2'], ['9', 36, 41, 63.5, 'D2'], ['PW', 35.5, 45, 64.1, 'D3']]) },
-  { id: 'ping-i240', kind: 'iron', brand: 'PING', name: 'i240', type: 'Clean look, some help', model: 'iron7', from: `${PING}irons/i240`,
+  { id: 'ping-i240', kind: 'iron', brand: 'PING', name: 'i240', type: 'Clean look, some help', model: 'iron7', carved: 'i240', from: `${PING}irons/i240`,
     options: row([['3', 39, 19, 59, 'D1'], ['4', 38.5, 22.5, 59.8, 'D1'], ['5', 38, 26, 60.5, 'D1'], ['6', 37.5, 29.5, 61.3, 'D1'], ['7', 37, 33, 62, 'D1'], ['8', 36.5, 37, 62.8, 'D1'], ['9', 36, 41, 63.5, 'D1.5'], ['PW', 35.5, 45, 64.1, 'D2'], ['UW', 35.5, 50, 64.1, 'D2']]) },
   { id: 'ping-g440-ir', kind: 'iron', brand: 'PING', name: 'G440', type: 'Chunky and easy to hit', model: 'shopIronWide', from: `${PING}irons/g440`,
     options: row([['4', 39.25, 19, 60.5, 'D0'], ['5', 38.5, 22, 61, 'D0'], ['6', 37.75, 25.5, 61.5, 'D0'], ['7', 37, 29, 62, 'D0'], ['8', 36.5, 33, 62.8, 'D0'], ['9', 36, 37, 63.5, 'D0.5'], ['PW', 35.5, 42, 64.1, 'D2'], ['UW', 35.5, 47, 64.1, 'D2'], ['52°', 35.5, 52, 64.1, 'D2'], ['56°', 35.5, 56, 64.4, 'D3']]) },
@@ -97,6 +104,11 @@ export const HEADS: readonly Head[] = [
     options: ([[46, 35.5, 64, 'D2', 'S 12°'], [48, 35.5, 64, 'D2', 'S 12°'], [50, 35.5, 64, 'D2', 'S 12°, W 14°'], [52, 35.5, 64, 'D2', 'S 12°, W 14°'], [54, 35.25, 64.3, 'D3', 'H 10°, S 12°, W 14°'], [56, 35.25, 64.3, 'D3', 'H 10°, S 12°, W 14°'],
       [58, 35, 64.5, 'D4', 'T 6°, B E H 8°, S 10°, W 14°'], [60, 35, 64.5, 'D4', 'T 6°, B E H 8°, S 10°, W 14°'], [62, 35, 64.5, 'D4', 'T 6°']] as const)
       .map(([loft, length, lie, balance, bounce]) => ({ name: `${loft}°`, loft, length, lie, balance, bounce })) },
+
+  { id: 'scotty-newport-2', kind: 'putter', brand: 'Scotty Cameron', name: 'Newport 2', type: 'Blade, medium toe flow', model: 'putter', carved: 'newport2', shop: true, from: 'https://www.golfbox.com.au/clubs/scotty-cameron-super-select-2025-putter-newport-2',
+    options: PUTTS.map((length) => ({ name: `${length} in`, loft: 3.5, lie: 70, length })) },
+  { id: 'tm-spider-tour-x', kind: 'putter', brand: 'TaylorMade', name: 'Spider Tour X', type: 'Mallet, small slant neck', model: 'putter', carved: 'spider-tour-x', shop: true, from: 'https://fairwayjockey.com/collections/custom-putters/products/taylormade-2026-spider-tour-x-small-slant-custom-putter',
+    options: PUTTS.map((length) => ({ name: `${length} in`, loft: 3, lie: 70, length })) },
 ];
 
 const f = (...list: [string, number, number?][]): Flex[] => list.map(([name, grams, torque]) => ({ name, grams, torque }));
@@ -104,7 +116,13 @@ const WOODS: Kind[] = ['driver'];
 const IRONS: Kind[] = ['iron', 'wedge'];
 const DR = `${PING}drivers/g440-max`, FW = `${PING}fairways/g440-max`, HY = `${PING}hybrids/g440`, IR = `${PING}irons/i240`;
 
+// the shop catalog the putter shafts and grips are weighed in
+const WORKS = 'https://store-k9nvqai7wz.mybigcommerce.com/content/PDFs/GW%202nd%20EDITION%202026.pdf';
+
 export const SHAFTS: readonly Shaft[] = [
+  { id: 'ns-putter', kinds: ['putter'], brand: 'Nippon', name: 'N.S.PRO Putter', steel: true, color: '#cfd2d6', band: '#cfd2d6', flexes: f(['120', 120], ['140', 140], ['160', 160]), from: 'https://nipponshaft.com/product/putter/putter2023.php' },
+  { id: 'tt-straight-putter', kinds: ['putter'], brand: 'True Temper', name: 'Straight Taper', steel: true, color: '#cfd2d6', band: '#cfd2d6', flexes: f(['Standard', 122]), from: WORKS },
+  { id: 'ust-all-in-putter', kinds: ['putter'], brand: 'UST', name: 'All-In', steel: false, color: '#17181a', band: '#8d9094', flexes: f(['Standard', 126]), from: WORKS },
   { id: 'ventus-tr-blue-5', kinds: WOODS, brand: 'Fujikura', name: 'Ventus TR Blue 5', steel: false, color: '#123a8c', band: '#0b0c10', launch: 'mid', spin: 'low', flexes: f(['R', 60, 3.6], ['S', 60, 3.4], ['X', 60, 3.4]), from: FUJI },
   { id: 'ventus-tr-blue-6', kinds: WOODS, brand: 'Fujikura', name: 'Ventus TR Blue 6', steel: false, color: '#123a8c', band: '#0b0c10', launch: 'mid', spin: 'low', flexes: f(['R', 68, 3.3], ['S', 69, 3.1], ['X', 69, 2.9], ['TX', 69, 3]), from: FUJI },
   { id: 'ventus-tr-black-6', kinds: WOODS, brand: 'Fujikura', name: 'Ventus TR Black 6', steel: false, color: '#0b0c10', band: '#8b9098', launch: 'low', spin: 'low', flexes: f(['S', 69, 3.1], ['X', 69, 2.9]), from: FUJI },
@@ -146,6 +164,11 @@ export const GRIPS: readonly Grip[] = [
   { id: 'gp-mcc-plus4', brand: 'Golf Pride', name: 'MCC Plus4', about: 'Cord on top, rubber below, thicker lower hand', sizes: [{ name: 'Standard', grams: 52 }, { name: 'Midsize', grams: 66 }, { name: 'Jumbo', grams: 82 }], from: 'https://www.scheels.com/p/golf-pride-mcc-plus4-golf-grip/98659-222.html' },
   { id: 'gp-cp2-wrap', brand: 'Golf Pride', name: 'CP2 Wrap', about: 'Soft and tacky', sizes: [{ name: 'Undersize', grams: 45 }, { name: 'Standard', grams: 51.5 }, { name: 'Midsize', grams: 64 }, { name: 'Jumbo', grams: 81 }], from: 'https://www.grips4less.com/collections/build-grips/products/golf-pride-cp2-wrap-standard-grip' },
   { id: 'lamkin-crossline', brand: 'Lamkin', name: 'Crossline', about: 'All rubber', sizes: [{ name: 'Standard', grams: 50 }], from: `${CW}iron-sets/irons-2025-elyte.html` },
+  { id: 'ss-tour-2', putter: true, brand: 'SuperStroke', name: 'Zenergy Tour 2.0', about: 'Round and thick', sizes: [{ name: 'Standard', grams: 55 }], from: WORKS },
+  { id: 'ss-tour-1', putter: true, brand: 'SuperStroke', name: 'Zenergy Tour 1.0', about: 'Round, thinner', sizes: [{ name: 'Standard', grams: 71 }], from: WORKS },
+  { id: 'ss-pistol-1', putter: true, brand: 'SuperStroke', name: 'Zenergy Pistol GT 1.0', about: 'Pistol shape', sizes: [{ name: 'Standard', grams: 83 }], from: WORKS },
+  { id: 'ss-pistol-tour', putter: true, brand: 'SuperStroke', name: 'Zenergy Pistol GT Tour', about: 'Pistol shape, slimmer', sizes: [{ name: 'Standard', grams: 69 }], from: WORKS },
+  { id: 'ss-lock-1', putter: true, brand: 'SuperStroke', name: 'Pistol Lock 1.0', about: 'Pistol shape, heavy', sizes: [{ name: 'Standard', grams: 103 }], from: WORKS },
 ];
 
 // just for looks, not every grip is sold in every one of these

@@ -4,8 +4,8 @@ import math
 import numpy as np
 
 from bake import bake, save
-from paint import Art, Grain
-from solid import Block, Sheet, both, curve, join, ramp, rod
+from paint import Art, Grain, weave
+from solid import Block, Sheet, both, curve, join, ramp, rod, rounded
 
 STEEL = np.array([0.62, 0.61, 0.59])
 BRIGHT = np.array([0.74, 0.735, 0.725])
@@ -234,7 +234,163 @@ def sm11(out):
     k.finish("sm11", field, look, out)
 
 
-HEADS = {"t100": t100, "sm11": sm11}
+INK = (0.012, 0.012, 0.013)
+
+
+# how much of a shape covers a spot, 1 inside and 0 outside with a thin soft edge
+def fill(sheet, field, x, y, soft=0.12):
+    return np.clip(-sheet.read(field, x, y) / soft + 0.5, 0, 1)
+
+
+# a small screw in the toe, flush with the steel
+def toe_screw(paint, k, p, n, at, r=3.0, dark=False):
+    x, y, z = p.T
+    near = n[:, 0] > 0.35
+    d, t = np.hypot(y - at[0], z - at[1]), np.arctan2(y - at[0], z - at[1])
+    disc = np.clip((r - d) / 0.12, 0, 1) * near
+    paint["color"] += (np.full(3, 0.02 if dark else 0.55) - paint["color"]) * disc[:, None]
+    paint["rough"] += (0.3 - paint["rough"]) * disc
+    paint["height"] -= 0.12 * np.clip(1 - np.abs(d - r) / 0.2, 0, 1) * near
+    star = np.clip((r * (0.42 + 0.09 * np.cos(6 * t)) - d) / 0.12, 0, 1) * near
+    Iron.engrave(paint, star, (0.004, 0.004, 0.004), depth=0.5, rough=0.8)
+
+
+def sole_number(k, text="7", tall=4.8, font="Arial.ttf"):
+    art = Art((k.heel_x, -2), (k.tip, 26), 26).words(text, (k.tip - 17, 9.0), tall, font, turn=180)
+    return art, art.sheet(0.02)
+
+
+def i240(out):
+    k = Iron(blade=78, heel=27.5, toe=54.5, sole=18.5, top=5.4, loft=33, offset=2.3)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # the cavity takes up most of the back. a long silver badge sits in it, with woven carbon along its top edge
+    pocket = s.outline(rounded([(t - 5.6, 15), (t - 5.0, 46), (t - 14, 49.8), (e + 30, 34.6), (e + 9, 26.5), (e + 7, 20), (e + 22, 14.4), (t - 34, 12.2)], [6, 7, 7, 10, 4, 5, 8, 10]))
+    badge = s.outline(rounded([(t - 7.4, 22), (t - 7.0, 45), (t - 14.6, 47.6), (e + 30, 32.6), (e + 12, 25.2), (e + 26, 21.6)], [3, 6, 6, 9, 2, 5]))
+    slot = s.outline(rounded([(t - 16, 15.2), (t - 20, 20.4), (e + 17, 21.0), (e + 14, 18.6), (e + 26, 15.8)], 1.5))
+    cloth = lambda x: 38.6 - 0.150 * (t - 8 - x)
+
+    def back(x, y):
+        thick = 13.0 - 0.165 * (y - 8) - 3.5 * ramp(e + 22, e - 8, x)
+        into = s.read(pocket, x, y)
+        floor = 5.0 - 0.02 * (y - 20)
+        thick = thick + (floor - thick) * ramp(0.0, -1.8, into)
+        thick = thick + 0.9 * ramp(0.3, -0.5, s.read(badge, x, y))
+        return thick - 0.9 * ramp(0.2, -0.6, s.read(slot, x, y))
+    field, _ = k.carve(back, round_back=1.5)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("PING", (t - 17, 28.2), 3.5, "Arial Black.ttf", turn=180, wide=1.05)
+    model = art().words("240", (e + 22.4, 26.2), 2.3, "Futura.ttc", turn=180, wide=1.35, slant=0.12, index=2)
+    red = art().words("i", (e + 27.9, 26.2), 2.5, "Futura.ttc", turn=180, wide=1.3, slant=0.12, index=2)
+    N, M, R = (a.sheet(0.02) for a in (name, model, red))
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.24)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        inside = np.clip((-s.read(pocket, x, y) - 1.7) / 0.2, 0, 1) * rear
+        paint["rough"] += (0.46 - paint["rough"]) * inside
+        paint["height"] += 0.006 * grain.read(x, y, 0.13) * inside
+        b = fill(s, badge, x, y) * rear
+        paint["rough"] += (0.30 - paint["rough"]) * b
+        paint["color"] += (np.array([0.66, 0.66, 0.655]) - paint["color"]) * b[:, None]
+        # the carbon strip under a clear skin
+        c = b * np.clip((y - cloth(x)) / 0.15, 0, 1) * np.clip((-s.read(badge, x, y) - 0.7) / 0.15, 0, 1)
+        over, high = weave(x * 0.98 + y * 0.2, y * 0.98 - x * 0.2, 1.7)
+        thread = np.where(over, 0.10, 0.018)[:, None] * (0.55 + 0.45 * high)[:, None] * np.ones(3)
+        paint["color"] += (thread - paint["color"]) * c[:, None]
+        paint["metal"] += (0.3 - paint["metal"]) * c
+        paint["rough"] += (0.22 - paint["rough"]) * c
+        seam = np.clip(1 - np.abs(y - cloth(x) + 11.4) / 0.16, 0, 1) * b
+        paint["height"] -= 0.05 * seam
+        paint["color"] *= (1 - 0.5 * seam)[:, None]
+        k.engrave(paint, name.read(N, x, y) * rear, (0.03, 0.03, 0.033), depth=0.05)
+        k.engrave(paint, model.read(M, x, y) * rear, (0.03, 0.03, 0.033), depth=0.05)
+        k.engrave(paint, red.read(R, x, y) * rear, (0.62, 0.014, 0.018), depth=0.05)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (17.5, 8.0))
+        return paint
+    k.finish("i240", field, look, out)
+
+
+def zxi7(out):
+    k = Iron(blade=77.5, heel=27, toe=54, sole=18, top=4.8, loft=32, offset=2.8, camber=1.9)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # a many sided cavity with chamfered walls, and a second small step inside it
+    pocket = s.outline(rounded([(t - 11, 16.5), (t - 5.4, 24), (t - 5.0, 41), (t - 13, 49.0), (e + 30, 34.8), (e + 10, 26.8), (e + 9, 23.6), (e + 14, 18.8), (e + 32, 17.4)], 1.6))
+    ledge = s.outline(rounded([(t - 14, 20.5), (t - 20, 24.5), (e + 38, 26.5), (e + 32, 24.6), (e + 18, 23.6), (e + 16, 20.6), (e + 32, 19.4)], 1.0))
+
+    def back(x, y):
+        thick = 13.2 - 0.175 * (y - 8) - 3.5 * ramp(e + 22, e - 8, x)
+        into = s.read(pocket, x, y)
+        floor = 5.4 - 0.05 * (y - 20)
+        thick = thick + (floor - thick) * np.clip(-into / 3.2, 0, 1)
+        return thick + 1.8 * np.clip(-s.read(ledge, x, y) / 2.2, 0, 1)
+    field, _ = k.carve(back, round_back=1.1)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("ZXi7", (t - 28, 12.6), 3.5, "Futura.ttc", turn=180, wide=1.3, slant=0.12, index=2)
+    brand = art().words("SRIXON", (t - 18, 32.0), 2.7, "Futura.ttc", turn=192, wide=1.1, slant=0.12, index=2)
+    small = art().words("PUREFRAME", (e + 27, 28.4), 1.05, "Arial.ttf", turn=190, wide=1.4, track=0.25)
+    N, B, Q = (a.sheet(0.02) for a in (name, brand, small))
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.27)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        into = s.read(pocket, x, y)
+        floor = np.clip((-into - 3.0) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.40 - paint["rough"]) * floor
+        paint["height"] += 0.004 * grain.read(x, y, 0.13) * floor
+        # the chamfer round the cavity and the toe end are polished
+        shine = np.clip(np.minimum(-into / 0.2, (into + 3.0) / 0.2), 0, 1) * rear
+        paint["rough"] += (0.11 - paint["rough"]) * shine
+        paint["color"] += (BRIGHT - paint["color"]) * shine[:, None] * 0.8
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, brand.read(B, x, y) * rear, INK, depth=0.08)
+        k.engrave(paint, small.read(Q, x, y) * rear, (0.36, 0.36, 0.355), depth=0.05, metal=0.8)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        return paint
+    k.finish("zxi7", field, look, out)
+
+
+def p770(out):
+    k = Iron(blade=77.5, heel=27, toe=54, sole=19.5, top=4.6, loft=33, offset=2.4)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # a hollow head: full in the lower half, then one crisp crease and a thin flat top
+    crease = lambda x: 24.5 + 0.155 * (x - e)
+
+    def back(x, y):
+        c = crease(x)
+        low = 15.0 - 0.13 * (y - 8)
+        top = 6.3 - 0.030 * (y - 30)
+        thick = top + (low - top) * ramp(c + 2.6, c - 0.4, y)
+        return thick - 4.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_back=1.7)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    brand = art().words("TaylorMade", (e + 40, 19.0), 2.9, "Futura.ttc", turn=180, wide=1.15, slant=0.12, index=2)
+    name = art().words("P770", (t - 15.5, 38.5), 2.2, "Futura.ttc", turn=189, wide=1.35, index=2)
+    B, N = brand.sheet(0.02), name.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.34)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.3
+        # the slope of the crease is polished
+        c = crease(x)
+        shine = np.clip(np.minimum((c + 2.3 - y) / 0.25, (y - c - 0.1) / 0.25), 0, 1) * rear * ramp(e + 6, e + 10, x)
+        paint["rough"] += (0.13 - paint["rough"]) * shine
+        paint["color"] += (BRIGHT - paint["color"]) * shine[:, None] * 0.7
+        k.engrave(paint, brand.read(B, x, y) * rear, INK)
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (19.0, 8.6), r=2.6, dark=True)
+        return paint
+    k.finish("p770", field, look, out)
+
+
+HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770}
 
 if __name__ == "__main__":
     import sys

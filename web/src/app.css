@@ -332,6 +332,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .shop .shop-note { font-size: 13px; color: #a9b8ad; }
 .shop-foot { flex: none; }
 
+.shop .shop-turn { border-color: rgba(23, 40, 31, 0.26); } .shop-turn { position: absolute; left: var(--left); bottom: var(--bottom); }
+@media (max-width: 700px) { .shop-turn { bottom: auto; top: calc(40dvh - 54px); } }
 /* the workshop is a bright room, so its words are dark */
 .shop { color: var(--ink); }
 .shop .shop-line, .shop .shop-said, .shop .shop-note, .shop .item small, .shop .choices > span, .shop .bag-facts dt { color: #54605a; }

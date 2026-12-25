@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Game } from '../game/game.ts';
-import { headsOf, loadBag, MOST, partsOf, saveBag, shaftsOf, specsOf, startBuild, type Build } from '../shop/build.ts';
-import { GRIP_COLORS, GRIPS, KINDS, type Kind } from '../shop/catalog.ts';
+import { gripsOf, headsOf, loadBag, MOST, partsOf, saveBag, shaftsOf, specsOf, startBuild, type Build } from '../shop/build.ts';
+import { GRIP_COLORS, KINDS, type Kind } from '../shop/catalog.ts';
 import { GlidePill } from '../ui/index.ts';
 import { BLANK, Fit, type Form } from './Fit.tsx';
 import { Icon } from './icons.tsx';
@@ -18,6 +18,7 @@ export function Shop({ game }: { game: Game }) {
   const [build, setBuild] = useState<Build>(() => startBuild('driver'));
   const [bag, setBag] = useState(loadBag);
   const [said, setSaid] = useState('');
+  const [over, setOver] = useState(false);
   // the fitting's numbers live here, so they're still there after a look at a club
   const [form, setForm] = useState<Form>(BLANK);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
@@ -39,6 +40,8 @@ export function Shop({ game }: { game: Game }) {
     void game.stage.showBuild({ head: s.head.model, carved: s.head.carved, steel: s.shaft.steel, shaft: s.shaft.color, band: s.shaft.band, grip: s.color, length: s.length * 0.0254 });
   }, [game, s.head.model, s.head.carved, s.shaft, s.color, s.length]);
 
+  // upside down only makes sense while you look at the head
+  useEffect(() => { game.stage.viewer?.turnOver(over && part === 'head'); }, [game, over, part, kind]);
   // looks at the part being changed
   useEffect(() => { game.stage.viewer?.lookAt(part === 'grip' ? 'grip' : part === 'shaft' ? 'whole' : 'head'); }, [game, part, kind]);
 
@@ -104,6 +107,7 @@ export function Shop({ game }: { game: Game }) {
       <div className="shop-kinds" role="group" aria-label="Kind of club">
         {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={k.id === kind} onClick={() => { if (k.id !== kind) setBuild(startBuild(k.id, undefined, build)); if (part === 'bag' || part === 'fit') setPart('head'); }}>{k.name}</button>)}
       </div>
+      {part === 'head' && <button type="button" className="button shop-turn" aria-pressed={over} onClick={() => setOver(!over)}>{over ? 'Turn it back' : 'See the sole'}</button>}
       <div className={part === 'fit' ? 'shop-card fitting' : 'shop-card'} ref={card}>
         <h2>{part === 'fit' ? 'Get fitted' : s.name}</h2>
         <p className="shop-line">{s.shaft.brand} {s.shaft.name}, {s.flex.name}. {s.grip.brand} {s.grip.name}, {s.size.name.toLowerCase()}.</p>
@@ -163,7 +167,7 @@ function Heads({ kind, build, change, set }: Shelf & { kind: Kind; set: (b: Buil
   const { head, option } = partsOf(build);
   return (
     <>
-      <Choices name={kind === 'iron' ? 'Iron' : kind === 'fairway' || kind === 'hybrid' ? 'Club' : 'Loft'} list={head.options.map((o) => o.name)} at={head.options.indexOf(option)} pick={(i) => change({ option: i })} />
+      <Choices name={kind === 'iron' ? 'Iron' : kind === 'fairway' || kind === 'hybrid' ? 'Club' : kind === 'putter' ? 'Length' : 'Loft'} list={head.options.map((o) => o.name)} at={head.options.indexOf(option)} pick={(i) => change({ option: i })} />
       {option.bounce && <p className="shop-note">Grinds and bounce: {option.bounce}</p>}
       <ul>{headsOf(kind).map((h) => (
         <Item key={h.id} brand={h.brand} name={h.name} about={[h.type, h.adjusts].filter(Boolean).join('. ')} on={h.id === head.id}
@@ -184,7 +188,7 @@ function Shafts({ kind, build, change }: Shelf & { kind: Kind }) {
   const flight = [shaft.launch && `Launch ${shaft.launch}`, shaft.spin && `spin ${shaft.spin}`, flex.torque && `torque ${flex.torque}°`].filter(Boolean).join(', ');
   return (
     <>
-      <Choices name="Flex" list={shaft.flexes.map((x) => x.name)} at={shaft.flexes.indexOf(flex)} pick={(i) => change({ flex: i })} />
+      <Choices name={kind === 'putter' ? 'Weight' : 'Flex'} list={shaft.flexes.map((x) => x.name)} at={shaft.flexes.indexOf(flex)} pick={(i) => change({ flex: i })} />
       <Choices name="Length" list={LONGER.map((v) => signed(v, ' in'))} at={LONGER.indexOf(build.longer)} pick={(i) => change({ longer: LONGER[i] })} />
       {bends && <Choices name="Lie" list={UPRIGHT.map((v) => signed(v, '°'))} at={UPRIGHT.indexOf(build.upright)} pick={(i) => change({ upright: UPRIGHT[i] })} />}
       <p className="shop-note">{grams(flex.grams)} before it gets cut to length.{flight && ` ${flight}.`}</p>
@@ -203,7 +207,7 @@ function Shafts({ kind, build, change }: Shelf & { kind: Kind }) {
 const range = (list: number[]) => { const a = Math.min(...list), b = Math.max(...list); return a === b ? `${a} g` : `${a} to ${b} g`; };
 
 function Grips({ build, change }: Shelf) {
-  const { grip, size } = partsOf(build);
+  const { grip, size, head: { kind } } = partsOf(build);
   return (
     <>
       <Choices name="Size" list={grip.sizes.map((x) => x.name)} at={grip.sizes.indexOf(size)} pick={(i) => change({ size: i })} />
@@ -212,7 +216,7 @@ function Grips({ build, change }: Shelf) {
         <div>{GRIP_COLORS.map((c, i) => <button key={c.name} type="button" className="swatch" aria-label={c.name} aria-pressed={i === build.color} onClick={() => change({ color: i })}><i style={{ background: c.hex }} /></button>)}</div>
       </div>
       <p className="shop-note">{grams(size.grams)}. Colors are just for looks, not every grip comes in all of them.</p>
-      <ul>{GRIPS.map((g) => <Item key={g.id} brand={g.brand} name={g.name} about={`${g.about}, ${range(g.sizes.map((x) => x.grams))}`} on={g.id === grip.id} pick={() => change({ grip: g.id, size: Math.max(0, g.sizes.findIndex((x) => x.name === size.name)) })} />)}</ul>
+      <ul>{gripsOf(kind).map((g) => <Item key={g.id} brand={g.brand} name={g.name} about={`${g.about}, ${range(g.sizes.map((x) => x.grams))}`} on={g.id === grip.id} pick={() => change({ grip: g.id, size: Math.max(0, g.sizes.findIndex((x) => x.name === size.name)) })} />)}</ul>
       <p className="shop-note">Weights are from <a href={grip.from} target="_blank" rel="noreferrer">this page</a>.</p>
     </>
   );

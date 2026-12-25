@@ -142,7 +142,7 @@ export function fitPlayer(p: Player): Fitting {
 
   // the grip is the same on everything
   const size = p.hand === undefined ? 'Standard' : gripFor(p.hand);
-  const grip = GRIPS.find((g) => g.sizes.some((s) => s.name === size)) ?? GRIPS[0];
+  const grip = GRIPS.find((g) => !g.putter && g.sizes.some((s) => s.name === size)) ?? GRIPS[0];
   const hold = { grip: grip.id, size: Math.max(0, grip.sizes.findIndex((s) => s.name === size)) };
   const flexWhy = speed === null ? 'The shaft is only a starting point until you add a swing speed.'
     : `${FLEX_NAMES[flex][0].toUpperCase()}${FLEX_NAMES[flex].slice(1)} flex for a ${Math.round(v)} mph driver swing${guessed ? ', worked out from your iron' : ''}.`;

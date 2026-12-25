@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { customClub, dropPaint, type Look } from './custom.ts';
-import { loadModel, type Model } from './models.ts';
+import { customClub, dropPaint, sortOf, type Look } from './custom.ts';
+import { loadModel, type Model, type Sort } from './models.ts';
 
 // the photo studio for the clubs: a dark green room, three soft lamps, one club at a time turning slowly. the lamps only exist
 // as a tiny baked picture that the metal reflects
@@ -82,6 +82,10 @@ export class Studio {
   private gripped = 0;
   private wantGrip = 0;
   still = false;
+  // 0 is the right way up, 1 is upside down
+  private over = 0;
+  private wantOver = 0;
+  private readonly tumble = new THREE.Group();
 
   private readonly renderer: THREE.WebGLRenderer;
 
@@ -92,7 +96,8 @@ export class Studio {
     this.scene.environmentIntensity = 1.15;
     const key = this.key = new THREE.DirectionalLight(0xfff2dc, 1.6);
     key.position.set(-3, 4, 3);
-    this.scene.add(key, this.spin);
+    this.tumble.add(this.spin);
+    this.scene.add(key, this.tumble);
     // the backdrop, a soft pool of light behind the club
     const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false, uniforms: { bright: { value: 0 }, aspect: { value: 1 }, middle: { value: new THREE.Vector2() } },
@@ -126,7 +131,7 @@ export class Studio {
   private readonly key: THREE.DirectionalLight;
   private readonly lamps: THREE.Texture;
   private room: THREE.Texture | null = null;
-  private back = false;
+  private sort: Sort | '' = '';
 
   // the bag is a dark room, the workshop a bright one. black heads need more light than steel ones
   private light(bright: boolean, dark = false) {
@@ -158,12 +163,12 @@ export class Studio {
     if (this.wanted !== key) return;
     await this.renderer.compileAsync(model.object, this.camera, this.scene);
     if (this.wanted !== key) { dropPaint(model.object); return; }
-    this.light(true, !/iron|wedge/i.test(look.head));
+    const sort = sortOf(look);
+    this.light(true, sort === 'wood');
     this.place('build', model, !first);
     // irons and wedges show their back first, that's the side people know them by. only turns when you switch between the two sorts
-    const back = /iron|wedge/i.test(look.head);
-    if (first || back !== this.back) { this.yaw = back ? 1.35 : -0.75; this.idle = 0; }
-    this.back = back;
+    if (first || sort !== this.sort) { this.yaw = { iron: 1.35, putter: 0.9, wood: -0.75 }[sort]; this.pitch = sort === 'putter' ? 0.5 : 0.2; this.idle = 0; }
+    this.sort = sort;
   }
 
   // stands a club in the middle of the room
@@ -217,6 +222,13 @@ export class Studio {
     this.wantSpan = Math.min(Math.max(this.length * 1.35, this.head * 3), Math.max(this.head * 0.75, this.wantSpan * k));
     this.idle = 0;
   }
+  // turns the club upside down, the way you'd hold it up to read the sole
+  turnOver(on: boolean) {
+    this.wantOver = on ? 1 : 0;
+    if (on) { this.lookAt('head'); this.yaw = this.sort === 'iron' ? -1.35 : this.sort === 'putter' ? 2.4 : 2.2; }
+    this.pitch = on ? (this.sort === 'iron' ? 0.25 : 0.8) : this.sort === 'putter' ? 0.5 : 0.2;
+    this.idle = on ? -2 : 0;
+  }
   // the whole club or just the head
   setWhole(on: boolean) { this.lookAt(on ? 'whole' : 'head'); }
   // glides to the part someone is changing
@@ -233,8 +245,11 @@ export class Studio {
     this.idle += dt;
     // turns on its own until you grab it, and starts again a moment after you let go
     if (!this.still && this.idle > 1.6) this.yaw += dt * 0.32;
-    this.spin.rotation.y = this.yaw;
     const k = this.still ? 1 : 1 - Math.exp(-dt / 0.16);
+    this.over += (this.wantOver - this.over) * k;
+    this.tumble.rotation.z = this.over * Math.PI;
+    this.spin.rotation.y = this.yaw;
+    const upright = Math.cos(this.over * Math.PI);
     this.span += (this.wantSpan - this.span) * k;
     const { camera } = this;
     const [right, bottom] = this.shift;
@@ -244,7 +259,7 @@ export class Studio {
     const d = this.span / 2 / half / Math.min(wide, high);
     // zooming out slides the view from the head up to the middle of the shaft
     const out = this.length ? Math.min(1, Math.max(0, (this.span - this.head * 2.1) / (this.length * 1.22 - this.head * 2.1))) : 0;
-    const y = this.headY * 0.1 + out * this.length * 0.42;
+    const y = (this.headY * 0.1 + out * this.length * 0.42) * upright;
     this.gripped += (this.wantGrip - this.gripped) * k;
     // up at the grip the view follows it round, the club leans so its end isn't over the middle
     const aim = this.hands.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).lerp(new THREE.Vector3(0, y, 0), 1 - this.gripped);
@@ -257,6 +272,6 @@ export class Studio {
     camera.updateMatrixWorld();
     this.backdrop.uniforms.aspect.value = aspect;
     (this.backdrop.uniforms.middle.value as THREE.Vector2).set(-right, bottom);
-    this.shade.visible = this.pitch > 0;
+    this.shade.visible = this.pitch > 0 && this.over < 0.05;
   }
 }
