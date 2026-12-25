@@ -1,0 +1,272 @@
+# drivers, fairways and hybrids. x runs from the heel to the toe, y up, z back from the face
+import math
+import sys
+
+import numpy as np
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import spsolve
+
+from bake import bake, save
+from paint import Art, Grain, weave
+from solid import Block, Sheet, both, curve, join, ramp, rod, rounded
+
+grain = Grain(5)
+BLACK = np.array([0.012, 0.012, 0.013])
+
+
+# a dome over any outline: 0 at the edge and 1 at the peak, round like a soap film, so there's never a ridge
+def dome(d, step):
+    inside = d < 0
+    n = np.full(d.shape, -1)
+    n[inside] = np.arange(inside.sum())
+    me = n[inside]
+    rows, cols, vals = [me], [me], [np.full(len(me), 4.0)]
+    for ax, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        other = np.roll(n, -by, axis=ax)[inside]
+        ok = other >= 0
+        rows.append(me[ok]); cols.append(other[ok]); vals.append(np.full(ok.sum(), -1.0))
+    a = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(len(me), len(me)))
+    out = np.zeros(d.shape, np.float32)
+    out[inside] = spsolve(a.tocsc(), np.ones(len(me)))
+    # keeps going down outside, so the edge has a slope to read
+    peak = out.max()
+    edge = -d[~inside] * step * 0.0
+    out[~inside] = edge
+    return out / peak
+
+
+class Wood:
+    # width and depth of the head, how tall, where the widest seam runs front and back, and how the face curves
+    def __init__(self, width=123, depth=117, tall=62, face_wide=112, loft=10.5, lie=58, seam=(27, 25), front=13, step=0.42, bulge=305, roll=280, hosel=(-45, 15, 78), hosel_r=6.4, skew=0.0):
+        self.__dict__.update(width=width, depth=depth, tall=tall, loft=math.radians(loft), lie=math.radians(lie), seam=seam, step=step, bulge=bulge, roll=roll, hosel_r=hosel_r)
+        w, d = width / 2, depth
+        self.w = w
+        # a skewed pear: toe bulges, heel runs in a flatter line back
+        self.edge = curve([(-w * 0.66, -front * 0.95), (0, -front * 1.12), (w * 0.62, -front), (w * 0.94, 8), (w * 1.02, d * 0.30), (w * 0.93, d * 0.56), (w * 0.66, d * 0.82),
+                           (w * 0.26, d * 0.975), (-w * 0.14, d * 0.985), (-w * 0.52, d * 0.86), (-w * 0.82, d * 0.62), (-w * 0.97, d * 0.34), (-w * 0.97, d * 0.08)], 400)
+        self.sheet = Sheet((-w - 12, -front - 12), (w + 12, d + 10), 0.5)
+        self.out = self.sheet.outline(self.edge)
+        self.dome = dome(self.out, 0.5)
+        hx, hz, top = hosel
+        self.up = np.array([-math.cos(self.lie), math.sin(self.lie), 0.0])
+        self.foot = np.array([hx, 0.0, hz])
+        self.rim = self.foot + self.up * top
+        self.block = Block((min(-w - 4, self.rim[0] - 9), -3, -8), (w + 4, max(tall + 4, self.rim[1] + 6), d + 4), step)
+
+    # where the face is at each spot, leaned back and curved both ways
+    def face(self, x, y):
+        m = self.tall * 0.5
+        return (y - m) * math.tan(self.loft) + x ** 2 / (2 * self.bulge) + (y - m) ** 2 / (2 * self.roll)
+
+    def round(self, x, z):
+        return np.sqrt(np.clip(self.sheet.read(self.dome, x, z), 0, 1))
+
+    def seam_at(self, z):
+        return self.seam[0] + (self.seam[1] - self.seam[0]) * ramp(0, self.depth, z)
+
+    # the crown and the sole as two height maps that meet at the seam
+    def crown(self, x, z):
+        r = self.round(x, z)
+        up = (self.tall - self.seam_at(z)) * (1 - 0.10 * ramp(self.depth * 0.3, self.depth, z))
+        return self.seam_at(z) + up * 1.0 * np.clip(r, 0, 1) ** 0.94 + 2.2 * (x / self.w) * r
+
+    def sole(self, x, z):
+        r = self.round(x, z)
+        # flatter than the crown: it gets down fast and then stays there, and lifts at the back
+        fall = np.clip(r * 1.28, 0, None)
+        fall = fall / (1 + fall ** 5) ** 0.2
+        return self.seam_at(z) * (1 - fall * 1.035) + 5.0 * ramp(self.depth * 0.45, self.depth * 1.0, z) * fall
+
+    def carve(self, lift=None, dip=None, seam_round=2.0, face_round=1.5, melt=13.0, extra=None):
+        b = self.block
+        x2, z2 = np.broadcast_arrays(b.x[:, 0, :], b.z[:, 0, :])
+        top, low = self.crown(x2, z2), self.sole(x2, z2)
+        # lift adds to the crown, dip pushes the sole in
+        top = top + (lift(x2, z2) if lift else 0)
+        low = low + (dip(x2, z2) if dip else 0)
+        inside = self.sheet.read(self.out, x2, z2)
+
+        def field(h, sign):
+            gx, gz = np.gradient(h, b.step)
+            return ((b.y - h[:, None, :]) * sign / np.sqrt(1 + np.clip(gx ** 2 + gz ** 2, 0, 30))[:, None, :]).astype(np.float32)
+        body = both(field(top, 1), field(low, -1), seam_round)
+        body = np.maximum(body, inside[:, None, :])
+        face = self.face(b.x, b.y) - b.z
+        body = both(body, face, face_round)
+        # the hosel goes on after the face is cut, it sits a bit behind it and melts into the crown
+        hosel = rod(b.x, b.y, b.z, self.foot + self.up * 30, self.rim, self.hosel_r)
+        body = join(body, hosel, melt)
+        if extra:
+            body = extra(body)
+        # a last light blur takes the stairs out of the height maps
+        return ndimage.gaussian_filter(body.astype(np.float32), 0.8)
+
+    def blank(self, p, color=BLACK, rough=0.3, coat=0.0, metal=0.0):
+        n = len(p)
+        return {"color": np.tile(color, (n, 1)).astype(np.float32), "metal": np.full(n, metal, np.float32), "rough": np.full(n, rough, np.float32), "coat": np.full(n, coat, np.float32), "height": np.zeros(n, np.float32)}
+
+    @staticmethod
+    def over(paint, ink, color=None, rough=None, metal=None, coat=None, height=0.0):
+        ink = np.clip(np.asarray(ink, np.float32), 0, 1)
+        if color is not None:
+            c = np.asarray(color, np.float32)
+            paint["color"] += (c - paint["color"]) * ink[:, None]
+        for k, v in (("rough", rough), ("metal", metal), ("coat", coat)):
+            if v is not None:
+                paint[k] += (v - paint[k]) * ink
+        paint["height"] += height * ink
+
+    # carbon cloth under a satin or gloss coat
+    def carbon(self, paint, ink, a, b, cell, dark, light, rough=0.42, coat=0.0, twill=False):
+        over, high = weave(a, b, cell, twill)
+        c = np.where(over[:, None], light, dark) * (0.62 + 0.38 * high)[:, None]
+        self.over(paint, ink, c, rough=np.where(over, rough, rough + 0.12), metal=0.35, coat=coat)
+        paint["height"] += 0.012 * high * ink * (1 - coat)
+
+    # the spots that belong to the hosel
+    def neck(self, p, fat=1.35):
+        q = p - self.foot
+        d = q @ self.up
+        return (np.linalg.norm(q - d[:, None] * self.up, axis=1) < self.hosel_r * fat) & (d > 38)
+
+    def move(self):
+        front = np.array([0.0, 0, -1])
+        toe = np.cross(front, self.up)
+        turn = np.stack([front, self.up, toe]) * 0.001
+        return turn, -turn @ self.rim
+
+    def finish(self, name, field, look, out, count=30000, size=2048):
+        part = bake(self.block, field, look, count, size, front=(0.9, 1.25, 1.0), weights={0: 0.6, 3: 0.6, 2: 0.6, 5: 1.25})
+        print(name, save(f"{out}/{name}.glb", {"head": part}, self.move()) // 1024, "KB")
+
+
+# a round weight with a star socket, drawn from its middle: d is how far out, turn is which way
+def screw(w, paint, x, z, at, r, ring=(0.03, 0.03, 0.032), face=(0.10, 0.10, 0.105), text=True):
+    dx, dz = x - at[0], z - at[1]
+    d, t = np.hypot(dx, dz), np.arctan2(dz, dx)
+    edge = lambda a, b=0.12: np.clip((a - d) / b + 0.5, 0, 1)
+    w.over(paint, edge(r), ring, rough=0.35, metal=0.6, coat=0)
+    w.over(paint, edge(r - 0.7) * (1 - edge(r - 1.0)), (0.005, 0.005, 0.005), rough=0.7)
+    w.over(paint, edge(r - 1.0), face, rough=0.28, metal=1)
+    w.over(paint, edge(r * 0.56) * (1 - edge(r * 0.52)), (0.02, 0.02, 0.02), rough=0.5)
+    # three thin marks round the rim
+    arc = (np.abs((t / (2 * np.pi) * 3) % 1 - 0.5) > 0.36) & (np.abs(d - r * 0.72) < 0.13)
+    if text:
+        w.over(paint, arc * 1.0, (0.75, 0.75, 0.74), rough=0.5, metal=0)
+    star = r * (0.27 + 0.055 * np.cos(6 * t))
+    hole = np.clip((star - d) / 0.15 + 0.5, 0, 1)
+    w.over(paint, hole, (0.004, 0.004, 0.004), rough=0.8, metal=0.3, height=-0.9)
+
+
+def qi4d(out):
+    w = Wood(width=124, depth=117, tall=62, loft=10.5, lie=58)
+    s, D = w.sheet, w.depth
+    x0 = 3.0
+    # the blue ring round the tail, wide in the middle where two weights sit side by side
+    ring_in = np.vstack([[(w.w * 0.96, 30)], [(w.w * 0.93, 40), (w.w * 0.78, 62), (w.w * 0.50, 84), (24 + x0, 95), (19 + x0, 87.0), (12 + x0, 82.0), (-12 + x0, 82.0), (-19 + x0, 87.0), (-24 + x0, 95), (-w.w * 0.52, 80), (-w.w * 0.78, 58), (-w.w * 0.92, 36)], [(-w.w * 0.95, 28)], [(-90, 28), (-90, -40), (90, -40), (90, 30)]])
+    inner = s.outline(rounded(ring_in, 3.0))
+    bar = s.outline(rounded([(-90, -40), (90, -40), (90, 15), (43, 17), (27, 21), (14, 24), (-10, 24), (-22, 21), (-36, 17), (-90, 15)], 5.0))
+    shield = s.outline(rounded([(-10 + x0, 35), (10 + x0, 35), (16.5 + x0, 41), (13 + x0, 60), (4 + x0, 68), (-4 + x0, 68), (-13 + x0, 60), (-16.5 + x0, 41)], 3.0))
+    fins = [s.outline(rounded([(sx * 13.5 + x0, 79), (sx * 24 + x0, 92), (sx * 42 + x0, 80), (sx * 23.5 + x0, 57)], 1.5)) for sx in (1, -1)]
+    tips = [s.outline(np.array([(sx * 22.8 + x0, 55.6), (sx * 26.4 + x0, 61.0), (sx * 22.2 + x0, 46.5)])) for sx in (1, -1)]
+    ribs = [s.outline(rounded([(sx * 32 + x0, 34), (sx * 40 + x0, 38), (sx * 46 + x0, 62), (sx * 40 + x0, 66)], 3.0)) for sx in (1, -1)]
+    weights = [((-7.6 + x0, 92.5), 6.4), ((7.6 + x0, 92.5), 6.4), ((-31, 17.5), 5.6), ((37, 17.5), 5.6)]
+
+    def dip(x, z):
+        ring = s.read(inner, x, z)
+        h = -1.5 * ramp(-0.4, 1.6, ring)
+        h = h - 0.9 * ramp(0.4, -1.6, s.read(bar, x, z))
+        h = h + 1.3 * ramp(0.2, -1.8, s.read(shield, x, z))
+        for f in fins:
+            h = h + 1.5 * ramp(0.3, -7.0, s.read(f, x, z))
+        for r in ribs:
+            h = h + 1.4 * ramp(0.4, -5.0, s.read(r, x, z))
+        for at, r in weights:
+            d = np.hypot(x - at[0], z - at[1])
+            h = h + 0.7 * ramp(r + 0.7, r + 0.2, d)
+        return h.astype(np.float32)
+
+    def extra(f):
+        b = w.block
+        # the slot behind the face
+        slot = np.maximum(np.abs(b.z - 12.5 - b.x ** 2 / 500) - 1.15, np.maximum(np.abs(b.x - 2) - 27, b.y - 9))
+        return np.maximum(f, -slot)
+    field = w.carve(dip=dip, extra=extra)
+
+    art = lambda flip=False: Art((-66, -14), (66, 120), 16, flip)
+    # the sole reads right when you hold the club upside down, face away from you
+    big = art().words("Qi4D", (-30, 37), 5.6, "Futura.ttc", turn=212, wide=1.45, slant=0.12, index=2)
+    brand = art().words("TaylorMade", (x0, 46), 2.7, "Futura.ttc", turn=180, index=2, slant=0.15)
+    tiny = art().words("SPEED POCKET", (2, 19.5), 1.7, "Arial Bold.ttf", turn=180, wide=1.3, track=0.12).words("CARBON TWIST FACE", (x0, 74.5), 1.35, "Arial.ttf", turn=180, track=0.15)
+    big_i, brand_i, tiny_i = big.sheet(0.02), brand.sheet(0.02), tiny.sheet(0.02)
+    loft = Art((-66, -5), (66, 60), 16).words("10.5", (0, 0), 1, "Arial.ttf")
+    crown_mark = art().words("Qi4D", (2, 4.4), 1.6, "Futura.ttc", index=2, wide=1.35, turn=180)
+    crown_i = crown_mark.sheet(0.02)
+    mid = 31.0
+    dark, light, blue = np.array([0.012, 0.0105, 0.009]), np.array([0.046, 0.041, 0.035]), np.array([0.022, 0.052, 0.078])
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK, 0.18, 0.0)
+        paint["rough"] += 0.015 * grain.read(x, z + y, 0.5)
+        out_d = -s.read(w.out, x, z)
+        face = (z - w.face(x, y) < 1.1) & ~w.neck(p, 2.2)
+        neck = w.neck(p)
+        above = y > w.seam_at(z) + 0.4
+        top = above & ~face & ~neck
+        under = ~above & ~face
+        # crown: brown black satin carbon from a line behind the face to the tail
+        line = 7.0 + x ** 2 / 420
+        body = np.clip((z - line) / 0.25, 0, 1) * top
+        w.carbon(paint, body, x, z, 1.15, dark, light)
+        w.over(paint, np.clip(1 - np.abs(z - line) / 0.16, 0, 1) * top * body * 0 + 0, None)
+        # fine white ticks along the back edge
+        around = np.arctan2(z - D * 0.42, x) * 62
+        band = np.clip(1 - np.abs(out_d - 3.0) / 1.0, 0, 1) > 0.05
+        ticks = band & (np.abs(around / 0.85 % 1 - 0.5) < 0.17) & top & (z > 34)
+        w.over(paint, ticks * 0.8, (0.42, 0.42, 0.41), rough=0.5, metal=0, coat=0)
+        w.over(paint, crown_mark.read(crown_i, x, z) * top * (z < 12), (0.6, 0.6, 0.6), rough=0.3, metal=0.8)
+
+        # sole
+        ring = s.read(inner, x, z)
+        w.carbon(paint, np.clip(-ring / 0.2, 0, 1) * under, x, z, 1.25, dark, light, rough=0.40)
+        w.over(paint, np.clip(ring / 0.2, 0, 1) * under, blue, rough=0.34, metal=0.55, coat=0)
+        w.over(paint, np.clip(-s.read(bar, x, z) / 0.2, 0, 1) * under, BLACK * 0.8, rough=0.13, metal=0, coat=0)
+        for f, t in zip(fins, tips):
+            d = s.read(f, x, z)
+            w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.022, 0.022, 0.024), rough=0.4, metal=0.2)
+            lines = np.clip((0.20 - np.abs(((x * 0.94 + z * 0.34) / 1.02) % 1 - 0.5)) / 0.08, 0, 1)
+            w.over(paint, lines * np.clip((-d - 0.8) / 0.2, 0, 1) * under, (0.30, 0.31, 0.32), rough=0.35, metal=0.7, height=0.05)
+            w.over(paint, np.clip(-s.read(t, x, z) / 0.15, 0, 1) * under, (0.86, 0.22, 0.012), rough=0.35, metal=0)
+        w.over(paint, big.read(big_i, x, z) * under, (0.72, 0.72, 0.72), rough=0.22, metal=0.9, height=0.05)
+        w.over(paint, brand.read(brand_i, x, z) * under, (0.72, 0.72, 0.72), rough=0.2, metal=0.9, height=0.05)
+        w.over(paint, tiny.read(tiny_i, x, z) * under, (0.20, 0.20, 0.205), rough=0.3, metal=0.4)
+        for at, r in weights:
+            near = under & (np.hypot(x - at[0], z - at[1]) < r + 1)
+            part = {k: v[near] for k, v in paint.items()}
+            screw(w, part, x[near], z[near], at, r)
+            for k in paint:
+                paint[k][near] = part[k]
+
+        # face: a satin black skin, a brick pattern in the middle, three short white lines each side
+        w.over(paint, face * 1.0, (0.017, 0.017, 0.018), rough=0.36, metal=0.3, coat=0)
+        f = y - mid
+        half = 21.0 - 0.10 * f
+        rim = np.clip((-s.read(w.out, x, z * 0) ) / 5, 0, 1)
+        center = np.clip((half - np.abs(x)) / 0.2, 0, 1) * face * np.clip((19.5 - np.abs(f + 1)) / 0.2, 0, 1)
+        row = np.floor(f / 0.9)
+        brick = (np.abs(f / 0.9 % 1 - 0.5) < 0.40) & (np.abs(((x + (row % 2) * 1.1) / 2.2) % 1 - 0.5) < 0.45)
+        w.over(paint, center, np.where(brick[:, None], 0.030, 0.012) * np.ones(3), rough=np.where(brick, 0.30, 0.6), metal=0.5)
+        paint["height"] += 0.02 * brick * center
+        edge = np.clip(1 - np.abs(np.abs(x) - half) / 0.28, 0, 1) * (np.abs(f + 1) < 19.5) * face
+        w.over(paint, edge * 0.7, (0.30, 0.30, 0.30), rough=0.4, metal=0.4)
+        for k in (-1, 0, 1):
+            stub = (np.abs(f - k * 8.0) < 0.42) & (np.abs(x) > half + 1.5) & (np.abs(x) < half + 13 - 2.0 * abs(k)) & face
+            w.over(paint, stub * 1.0, (0.70, 0.70, 0.68), rough=0.5, metal=0, height=-0.08)
+        return paint
+
+    w.finish("qi4d", field, look, out)
+
+
+if __name__ == "__main__":
+    qi4d(sys.argv[1])

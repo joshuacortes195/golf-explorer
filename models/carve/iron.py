@@ -1,0 +1,185 @@
+# irons and wedges. the head is carved lying on its face: x runs from the heel to the toe, y up the face, z back from the face
+import math
+
+import numpy as np
+
+from bake import bake, save
+from paint import Art, Grain
+from solid import Block, Sheet, both, curve, join, ramp, rod
+
+STEEL = np.array([0.62, 0.61, 0.59])
+BRIGHT = np.array([0.74, 0.735, 0.725])
+grain = Grain(3)
+
+
+class Iron:
+    heel_x, hosel_r, hosel_top = -36.0, 6.45, 62.0
+
+    def __init__(self, blade=77, heel=27, toe=54, sole=17.5, top=4.6, loft=33, lie=62, offset=2.6, camber=1.2, bounce=6, step=0.32, wedge=False):
+        self.__dict__.update(blade=blade, heel=heel, toe=toe, sole=sole, top=top, loft=math.radians(loft), lie=math.radians(lie), offset=offset, camber=camber, step=step, wedge=wedge)
+        self.tip = self.heel_x + blade
+        self.tilt = math.tan(self.loft - math.radians(bounce))
+        k, h, t = self.tip, heel, toe
+        e = self.heel_x
+        if wedge:
+            pts = [(e - 11, h * 0.92), (e, h * 0.99), (e + 14, h + (t - h) * 0.20), (e + 32, h + (t - h) * 0.55), (k - 25, h + (t - h) * 0.88), (k - 14, t - 0.4), (k - 6, t - 4.4), (k - 1.2, t * 0.77),
+                   (k, t * 0.55), (k - 3.0, t * 0.32), (k - 11, t * 0.125), (k - 24, 2.0), (k - 40, 0.2), (k - 56, 0.6), (e + 8, 2.8), (e - 3, 6.4), (e - 10, 14.0)]
+        else:
+            pts = [(e - 11, h * 0.93), (e, h * 0.985), (e + 14, h + (t - h) * 0.16), (e + 32, h + (t - h) * 0.46), (k - 26, h + (t - h) * 0.80), (k - 13, t - 0.5), (k - 6.2, t - 2.6), (k - 1.4, t * 0.80),
+                   (k, t * 0.58), (k - 2.2, t * 0.33), (k - 8, t * 0.13), (k - 19, 1.4), (k - 38, 0.0), (k - 56, 0.25), (e + 8, 1.6), (e - 3, 5.2), (e - 10, 13.0)]
+        self.edge = curve(pts, 420)
+        # the shaft's line, in the carving's own directions
+        up = np.array([-math.cos(self.lie), math.sin(self.lie) * math.cos(self.loft), -math.sin(self.lie) * math.sin(self.loft)])
+        lead = self.hosel_r - offset
+        foot = np.array([self.heel_x - 9.5 + 14 / math.tan(self.lie), lead * math.sin(self.loft), lead * math.cos(self.loft)])
+        self.up, self.foot = up, foot
+        self.rim = foot + up * self.hosel_top
+        self.block = Block((self.rim[0] - 9, -2.5, self.rim[2] - 9), (self.tip + 2.5, max(self.rim[1] + 6, toe + 3), sole * 1.05 + 9), step)
+        self.sheet = Sheet((self.rim[0] - 12, -40), (self.tip + 6, 90), 0.2)
+        self.rimline = self.sheet.outline(self.edge)
+
+    # how far a spot is inside the head's outline. the sole leans back under the head, so the outline slides up with depth
+    def slide(self, y, z):
+        low = 1 - ramp(6, 30, y)
+        z = np.clip(z, 0, 40)
+        return y - (z * self.tilt + self.camber * 4 * (z / self.sole - 0.5) ** 2 - self.camber) * low * (z > 0)
+
+    # how thick it is without any features: a wedge shape, thin on top
+    def plain(self, x, y, power=1.2):
+        top = self.heel + np.clip(x - self.heel_x, 0, self.blade - 12) * (self.toe - self.heel) / (self.blade - 16)
+        q = np.clip(y / top, 0, 1)
+        deep = self.sole * (0.97 - 0.30 * ramp(self.tip - 34, self.tip + 4, x))
+        return self.top + (deep - self.top) * (1 - q) ** power
+
+    def carve(self, back, round_front=1.2, round_back=1.5, melt=14.0):
+        b = self.block
+        x2, y2 = b.x[:, :, 0], b.y[:, :, 0]
+        x2, y2 = np.broadcast_arrays(x2, y2)
+        rim = self.sheet.read(self.rimline, np.broadcast_to(b.x, b.shape), self.slide(b.y, b.z) * np.ones(b.shape, np.float32))
+        thick = back(x2, y2).astype(np.float32)[:, :, None]
+        slab = both(rim, -b.z, round_front)
+        # the back is steep in places, so its distance has to be scaled by how steep it is
+        gx, gy = np.gradient(thick[:, :, 0], b.step)
+        slab = both(slab, (b.z - thick) / np.sqrt(1 + gx ** 2 + gy ** 2)[:, :, None], round_back)
+        # the neck: starts inside the heel, bends, then goes straight up the shaft's line. a chain of balls close enough to look like one sweep
+        start, bend, end = np.array([self.heel_x + 5, self.heel * 0.46, 5.0]), self.foot + self.up * 17, self.foot + self.up * 36
+        neck = rod(b.x, b.y, b.z, end - self.up * 0.5, self.rim, self.hosel_r)
+        spots = [(1 - t) ** 2 * start + 2 * t * (1 - t) * bend + t ** 2 * end for t in np.linspace(0, 1, 13)]
+        sizes = self.hosel_r * (0.74 + 0.26 * ramp(0, 0.75, np.linspace(0, 1, 13)))
+        for p, q, ra, rb in zip(spots, spots[1:], sizes, sizes[1:]):
+            neck = np.minimum(neck, rod(b.x, b.y, b.z, p, q, ra, rb, flat=False))
+        return join(slab, neck, melt).astype(np.float32), rim
+
+    # up along the shaft: how far, and how far round
+    def along(self, p):
+        q = p - self.foot
+        d = q @ self.up
+        return d, np.linalg.norm(q - d[:, None] * self.up, axis=1)
+
+    # what every steel head shares: the face with its grooves, a blasted hitting area, the brushed body and the hosel
+    def steel(self, p, n, side, grooves=13, low=5.2, pitch=3.45, sand=(None, None), rough=0.33, color=STEEL):
+        x, y, z = p.T
+        count = len(p)
+        paint = {"color": np.tile(color, (count, 1)).astype(np.float32), "metal": np.ones(count, np.float32), "rough": np.full(count, rough, np.float32),
+                 "coat": np.zeros(count, np.float32), "height": np.zeros(count, np.float32)}
+        # brushed along the blade, long thin scratches
+        paint["rough"] += 0.035 * grain.read(x, y + z, 6.0, 0.11) + 0.02 * grain.read(x, y, 9.0, 9.0)
+        paint["color"] *= (1 + 0.025 * grain.read(x + 40, y + z, 9.0, 0.10))[:, None]
+        paint["height"] += 0.0011 * grain.read(x, y + z, 7.0, 0.16)
+        face = (n[:, 2] < -0.95) & (z < 0.6)
+        x0, x1 = sand[0] if sand[0] is not None else self.heel_x + 3.5, sand[1] if sand[1] is not None else self.heel_x + 57
+        blast = face & (x > x0 - 1.4) & (x < x1 + 1.4)
+        paint["rough"] = np.where(blast, 0.46 + 0.03 * grain.read(x, y, 0.12), paint["rough"])
+        paint["color"] = np.where(blast[:, None], color * 0.80, paint["color"])
+        paint["height"] = np.where(blast, 0.004 * grain.read(x, y, 0.14), paint["height"])
+        # the grooves, cut short where the top of the blade comes down
+        top = np.interp(x, *self.topline())
+        for i in range(grooves):
+            v = low + i * pitch
+            start = max(x0, float(np.interp(v + 3.6, self.topline()[1], self.topline()[0])) if v + 3.6 > self.topline()[1][0] else x0)
+            off = np.hypot(np.clip(np.maximum(start - x, x - x1), 0, None), y - v)
+            inside = np.clip((0.42 - off) / 0.10, 0, 1) * face
+            paint["height"] -= 0.30 * np.clip(1 - off / 0.46, 0, 1) * face
+            paint["color"] *= (1 - 0.86 * inside)[:, None]
+            paint["rough"] = paint["rough"] + (0.6 - paint["rough"]) * inside
+        d, r = self.along(p)
+        return paint, d
+
+    def topline(self):
+        e = self.edge
+        up = e[(e[:, 1] > self.heel * 0.9) & (e[:, 0] < self.tip - 13) & (e[:, 0] > self.heel_x - 14)]
+        up = up[np.argsort(up[:, 0])]
+        return up[:, 0], np.maximum.accumulate(up[:, 1])
+
+    # engraved and filled with paint
+    @staticmethod
+    def engrave(paint, ink, color, depth=0.12, rough=0.45, metal=0.0):
+        ink = np.clip(ink, 0, 1)
+        paint["height"] -= depth * ink
+        paint["color"] += (np.asarray(color) - paint["color"]) * ink[:, None]
+        paint["rough"] += (rough - paint["rough"]) * ink
+        paint["metal"] += (metal - paint["metal"]) * ink
+
+    # onto the page's directions: shaft straight up, face toward +x, toe toward +z, zero at the top of the hosel
+    def move(self):
+        front = np.array([0, -math.sin(self.loft), -math.cos(self.loft)])
+        toe = np.cross(front, self.up)
+        assert abs(front @ self.up) < 1e-6
+        turn = np.stack([front, self.up, toe]) * 0.001
+        return turn, -turn @ self.rim
+
+    def finish(self, name, field, look, out, count=26000, size=2048):
+        part = bake(self.block, field, look, count, size, front=(1, 1, 1.5), weights={0: 0.7, 3: 0.7, 1: 0.7, 4: 0.7, 5: 0.8})
+        print(name, save(f"{out}/{name}.glb", {"head": part}, self.move()) // 1024, "KB")
+
+
+def t100(out):
+    k = Iron(blade=77.5, heel=27, toe=53.5, sole=17, top=4.4, offset=2.2)
+    s = k.sheet
+    e, t = k.heel_x, k.tip
+    # the shelf runs from the toe down to the heel, and the pocket above it tapers to a point
+    pocket = s.outline(np.vstack([curve([(t - 5.2, 27.0), (t - 4.6, 36), (t - 6.8, 43.5), (t - 12.5, 47.4), (t - 24, 44.8), (e + 32, 36.8), (e + 14, 29.6), (e + 9.5, 27.0)], 200, closed=False),
+                                     [(e + 9, 25.8), (e + 11, 24.6), (e + 30, 23.6), (t - 25, 23.4), (t - 9, 24.0)]]))
+    line = Sheet(s.low, s.low + (np.array(s.shape) - 1) * s.step, s.step)
+
+    def back(x, y):
+        # one flat back, thick at the sole and thin on top
+        thick = 12.4 - 0.160 * (y - 8)
+        thick = thick - 4.0 * ramp(e + 26, e - 8, x)
+        inside = s.read(pocket, x, y)
+        floor = 3.0
+        return thick + (floor - thick) * ramp(0.0, -2.1, inside)
+
+    field, _ = k.carve(back, round_back=1.3)
+    art = Art((e - 5, 0), (t + 5, 60), 26)
+    art.words("Titleist", (e + 41, 14.8), 4.7, "SnellRoundhand.ttc" if False else "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc", turn=180, index=2, outline=0.05)
+    small = Art((e - 5, 0), (t + 5, 60), 26).words("T100", (t - 12.4, 27.6), 1.9, "Arial Bold.ttf", turn=180, wide=1.35)
+    name, tag = art.sheet(0.02), small.sheet(0.02)
+    sole = Art((e, -2), (t, 24), 26).words("7", (t - 17, 9.0), 5.2, "Arial.ttf", turn=180)
+    number = sole.sheet(0.02)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        inside = s.read(pocket, x, y)
+        # the pocket's floor is blasted, a shade darker
+        floor = np.clip((-inside - 2.0) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.42 - paint["rough"]) * floor
+        paint["color"] *= (1 - 0.16 * floor)[:, None]
+        k.engrave(paint, art.read(name, x, y) * rear, (0.012, 0.012, 0.013))
+        k.engrave(paint, small.read(tag, x, y) * rear, (0.012, 0.012, 0.013))
+        # a bright line cut along the shelf
+        flash = np.clip(1 - np.abs(y - (26.9 - 0.012 * (x - e))) / 0.42, 0, 1) * rear * ramp(e + 12, e + 13, x) * (x < t - 18)
+        paint["rough"] += (0.10 - paint["rough"]) * np.clip(flash * 2, 0, 1)
+        paint["color"] += (BRIGHT * 1.1 - paint["color"]) * np.clip(flash * 2, 0, 1)[:, None]
+        under = n[:, 1] < -0.5
+        k.engrave(paint, sole.read(number, x, z) * under, (0.012, 0.012, 0.013))
+        return paint
+
+    k.finish("t100", field, look, out)
+
+
+if __name__ == "__main__":
+    import sys
+    t100(sys.argv[1])
