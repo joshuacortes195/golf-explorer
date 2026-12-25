@@ -62,6 +62,9 @@ export const HEADS: readonly Head[] = [
   { id: 'tm-qi35-max', kind: 'driver', brand: 'TaylorMade', name: 'Qi35 Max', type: 'Big and forgiving', model: 'shopDriverMax', lies: '58° to 62°', shop: true, from: 'https://www.golfgalaxy.com/p/taylormade-qi35-max-driver-24tymmnvmxdvrrspddrv/24tymmnvmxdvrrspddrv',
     options: lofts([9, 10.5, 12], { length: 45.75, cc: 460, balance: 'D5' }) },
 
+  { id: 'tm-qi4d-fw', kind: 'fairway', brand: 'TaylorMade', name: 'Qi4D', type: 'All round, one 8 g weight', model: 'wood3', carved: 'qi4d-fairway', lies: '56° to 60.5°', adjusts: '4° sleeve', shop: true, from: 'https://www.golfgalaxy.com/p/taylormade-qi4d-custom-fairway-wood-25tymmq4dfwycstmxspw/25tymmq4dfwycstmxspw',
+    options: ([['3 wood', 15, 43.25, 185], ['3 wood HL', 16.5, 43.25, 185], ['5 wood', 18, 42.25, 170], ['7 wood', 21, 41.75, 170]] as const)
+      .map(([name, loft, length, cc]) => ({ name, loft, length, cc, balance: 'D3' })) },
   { id: 'ping-g440-fw', kind: 'fairway', brand: 'PING', name: 'G440 MAX', type: 'Forgiving', model: 'wood3', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}fairways/g440-max`,
     options: ([['3 wood', 15, 43, 56, 219, 186], ['4 wood', 17, 43, 56, 220.7, 180], ['5 wood', 19, 42.5, 56.5, 223.3, 174], ['7 wood', 21, 42, 57, 227.9, 165], ['9 wood', 24, 41.5, 57.5, 232.6, 157]] as const)
       .map(([name, loft, length, lie, grams, cc]) => ({ name, loft, length, lie, grams, cc, balance: 'D2' })) },
@@ -69,6 +72,9 @@ export const HEADS: readonly Head[] = [
     options: ([['3 wood', 15, 43.25, 56, 169], ['5 wood', 18, 42.75, 56.5, 144], ['Heavenwood', 20, 43, 57, 153], ['7 wood', 21, 42.25, 57, 135], ['9 wood', 24, 41.75, 58, 128], ['11 wood', 27, 41.25, 59, 123]] as const)
       .map(([name, loft, length, lie, cc]) => ({ name, loft, length, lie, cc })) },
 
+  { id: 'callaway-quantum-hy', kind: 'hybrid', brand: 'Callaway', name: 'Quantum Max', type: 'Replaces a long iron', model: 'hybrid4', carved: 'quantum-hybrid', adjusts: 'Adjustable hosel', from: 'https://www.callawaygolf.com/golf-clubs/hybrids/hybrids-2026-quantum-max.html',
+    options: ([['3H', 19, 40.75, 58.75, 105], ['4H', 21, 40.125, 59.375, 106], ['5H', 24, 39.5, 60, 100], ['6H', 27, 38.875, 60.625, 94]] as const)
+      .map(([name, loft, length, lie, cc]) => ({ name, loft, length, lie, cc })) },
   { id: 'ping-g440-hy', kind: 'hybrid', brand: 'PING', name: 'G440', type: 'Replaces a long iron', model: 'hybrid4', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}hybrids/g440`,
     options: row([['2H', 40.75, 17, 57, 'D1'], ['3H', 40.25, 20, 57.5, 'D1'], ['4H', 39.75, 23, 58, 'D1'], ['5H', 39.25, 26, 58.5, 'D1'], ['6H', 38.75, 30, 59, 'D1'], ['7H', 38.25, 34, 59.5, 'D1']]) },
 

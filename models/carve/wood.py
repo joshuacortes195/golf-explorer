@@ -94,7 +94,7 @@ class Wood:
         face = self.face(b.x, b.y) - b.z
         body = both(body, face, face_round)
         # the hosel goes on after the face is cut, it sits a bit behind it and melts into the crown
-        hosel = rod(b.x, b.y, b.z, self.foot + self.up * 30, self.rim, self.hosel_r)
+        hosel = rod(b.x, b.y, b.z, self.foot + self.up * (30 if self.tall > 50 else 15), self.rim, self.hosel_r)
         body = join(body, hosel, melt)
         if extra:
             body = extra(body)
@@ -127,7 +127,7 @@ class Wood:
     def neck(self, p, fat=1.35):
         q = p - self.foot
         d = q @ self.up
-        return (np.linalg.norm(q - d[:, None] * self.up, axis=1) < self.hosel_r * fat) & (d > 38)
+        return (np.linalg.norm(q - d[:, None] * self.up, axis=1) < self.hosel_r * fat) & (d > min(38, self.tall * 0.72))
 
     def move(self):
         front = np.array([0.0, 0, -1])
@@ -349,7 +349,148 @@ def gts3(out):
     w.finish("gts3", field, look, out)
 
 
-HEADS = {"qi4d": qi4d, "gts3": gts3}
+# the parts of a head every wood paints: which spots are the face, the crown and the sole
+def parts_of(w, p):
+    x, y, z = p.T
+    neck = w.neck(p)
+    face = (z - w.face(x, y) < 1.1) & ~w.neck(p, 2.2)
+    above = y > w.seam_at(z) + 0.4
+    return face, above & ~face & ~neck, ~above & ~face
+
+
+# paints one weight without touching the rest of the head
+def bolt_on(w, paint, x, z, under, at, r, **kw):
+    near = under & (np.hypot(x - at[0], z - at[1]) < r + 1)
+    part = {k: v[near] for k, v in paint.items()}
+    screw(w, part, x[near], z[near], at, r, **kw)
+    for k in paint:
+        paint[k][near] = part[k]
+
+
+def qi4d_fairway(out):
+    w = Wood(width=108, depth=88, tall=41, loft=15, lie=58, seam=(19, 16), front=11, hosel=(-34, 13, 74), bulge=260, roll=280, step=0.38)
+    s, D = w.sheet, w.depth
+    c = 2.0
+    slot = s.outline(rounded([(-24, 9.5), (28, 9.5), (28, 15.5), (22, 17), (-18, 17), (-24, 15.5)], 1.5))
+    front = s.outline(rounded([(-70, -30), (70, -30), (70, 20), (34, 30), (c + 9, 36), (c - 7, 36), (-30, 28), (-70, 14)], 4.0))
+    fans = [s.outline(np.array([(c + sx * 16, D + 8), (c + sx * 27, D + 6), (c + sx * 20, 46)])) for sx in (1, -1)]
+    sides = [s.outline(rounded([(c + sx * 25, 42), (c + sx * 45, 34), (c + sx * 62, 50), (c + sx * 34, D + 4)], 2.0)) for sx in (1, -1)]
+    bolt = ((c + 1, 25.5), 5.6)
+
+    def dip(x, z):
+        h = -0.8 * ramp(0.4, -1.4, s.read(front, x, z)) + 1.7 * ramp(0.3, -1.1, s.read(slot, x, z))
+        for g in fans:
+            h = h + 1.2 * ramp(0.4, -3.0, s.read(g, x, z))
+        for g in sides:
+            h = h + 1.0 * ramp(0.4, -2.0, s.read(g, x, z))
+        return (h + 0.7 * ramp(bolt[1] + 0.7, bolt[1] + 0.2, np.hypot(x - bolt[0][0], z - bolt[0][1]))).astype(np.float32)
+    field = w.carve(dip=dip, melt=11.0)
+    art = lambda: Art((-60, -14), (60, 95), 18)
+    name = art().words("Qi4D", (c + 39, 53), 4.0, "Futura.ttc", turn=143, wide=1.45, slant=0.12, index=2)
+    brand = art().words("TaylorMade", (c, 46), 2.4, "Futura.ttc", turn=180, index=2, slant=0.15)
+    small = art().words("SPEED POCKET", (c, 13.2), 1.5, "Arial Bold.ttf", turn=180, wide=1.3, track=0.12)
+    loft = art().words("3  15°", (-37, 27), 3.0, "Futura.ttc", turn=225, wide=1.3)
+    N, B, Q, L = (a.sheet(0.02) for a in (name, brand, small, loft))
+    dark, light = np.array([0.012, 0.0105, 0.009]), np.array([0.046, 0.041, 0.035])
+    silver, orange = (0.62, 0.62, 0.61), (0.86, 0.22, 0.012)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK, 0.2)
+        face, top, under = parts_of(w, p)
+        line = 7.0 + x ** 2 / 380
+        w.carbon(paint, np.clip((z - line) / 0.25, 0, 1) * top, x, z, 1.15, dark, light)
+        out_d = -s.read(w.out, x, z)
+        around = np.arctan2(z - D * 0.42, x) * 50
+        ticks = (np.abs(out_d - 2.6) < 0.9) & (np.abs(around / 0.85 % 1 - 0.5) < 0.17) & top & (z > 28)
+        w.over(paint, ticks * 0.8, (0.42, 0.42, 0.41), rough=0.5, coat=0)
+        # sole: satin black steel, darker lined panels, small orange corners
+        w.over(paint, under * 1.0, (0.030, 0.030, 0.031), rough=0.34 + 0.02 * grain.read(x, z, 7.0, 0.12), metal=0.6)
+        w.over(paint, np.clip(-s.read(front, x, z) / 0.2, 0, 1) * under, (0.022, 0.022, 0.023), rough=0.27, metal=0.6)
+        w.over(paint, np.clip(-s.read(slot, x, z) / 0.2, 0, 1) * under, (0.006, 0.006, 0.006), rough=0.5, metal=0)
+        for g in (*fans, *sides):
+            d = s.read(g, x, z)
+            w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.010, 0.010, 0.011), rough=0.4, metal=0.2)
+            rows = np.clip((0.2 - np.abs((x * 0.35 + z * 0.94) / 0.9 % 1 - 0.5)) / 0.08, 0, 1)
+            w.over(paint, rows * np.clip((-d - 0.6) / 0.2, 0, 1) * under * 0.6, (0.05, 0.05, 0.052), rough=0.35, metal=0.5, height=0.04)
+        for sx in (1, -1):
+            tip = (np.hypot(x - c - sx * 20.4, (z - 48.5) / 2.2) < 1.0) & under
+            w.over(paint, tip * 1.0, orange, rough=0.35, metal=0)
+        w.over(paint, name.read(N, x, z) * under, silver, rough=0.24, metal=0.9)
+        w.over(paint, brand.read(B, x, z) * under, silver, rough=0.24, metal=0.9)
+        w.over(paint, small.read(Q, x, z) * under, (0.22, 0.22, 0.22), rough=0.4, metal=0.3)
+        w.over(paint, loft.read(L, x, z) * under, (0.45, 0.45, 0.44), rough=0.4)
+        bolt_on(w, paint, x, z, under, *bolt)
+        # face: brushed dark steel with short white lines each side
+        f = y - 20
+        w.over(paint, face * 1.0, (0.030, 0.030, 0.031), rough=0.34, metal=0.6)
+        half = 19 - 0.12 * f
+        w.over(paint, np.clip(1 - np.abs(np.abs(x) - half) / 0.28, 0, 1) * (np.abs(f) < 13) * face * 0.8, (0.35, 0.35, 0.35), rough=0.4)
+        for q in range(-2, 3):
+            stub = (np.abs(f - q * 4.6) < 0.36) & (np.abs(x) > half + 1.2) & (np.abs(x) < half + 15 - 2.2 * abs(q)) & face
+            w.over(paint, stub * 1.0, (0.70, 0.70, 0.68), rough=0.5, metal=0, height=-0.08)
+        return paint
+    w.finish("qi4d-fairway", field, look, out, count=28000)
+
+
+def quantum_hybrid(out):
+    w = Wood(width=102, depth=60, tall=38, loft=19, lie=58.75, seam=(17, 14), front=11, hosel=(-31, 11.5, 72), bulge=300, roll=400, step=0.34)
+    s, D = w.sheet, w.depth
+    c = 3.0
+    # the dark center plate is an hourglass, the pale frame shows on both sides of it and round the back
+    center = s.outline(rounded([(-70, -30), (70, -30), (70, 7), (46, 13), (c + 15, 33), (c + 13, 47), (c + 10, 54), (c - 10, 54), (c - 13, 47), (c - 15, 33), (-34, 13), (-70, 5)], 2.0))
+    pods = [s.outline(rounded([(c + sx * 20, 34), (c + sx * 34, 24), (c + sx * 42, 27), (c + sx * 38, 42), (c + sx * 25, 52), (c + sx * 18.5, 49)], 2.0)) for sx in (1, -1)]
+    gem = s.outline(rounded([(c - 14, 7), (c + 14, 7), (c + 18, 11), (c + 11, 19), (c - 11, 19), (c - 18, 11)], 1.2))
+    gem_in = s.outline(rounded([(c - 11, 8.6), (c + 11, 8.6), (c + 14, 11.4), (c + 9, 17), (c - 9, 17), (c - 14, 11.4)], 1.0))
+    bolts = [((c + 30, 37.5), 4.0), ((c - 30, 37.5), 4.0)]
+
+    def dip(x, z):
+        h = 0.9 * ramp(-0.4, 1.0, s.read(center, x, z)) - 0.9
+        for g in pods:
+            h = h + 1.0 * ramp(0.4, -1.2, s.read(g, x, z))
+        return (h + 0.7 * ramp(0.3, -0.9, s.read(gem, x, z)) - 0.5 * ramp(0.3, -0.9, s.read(gem_in, x, z))).astype(np.float32)
+    field = w.carve(dip=dip, melt=11.0, seam_round=1.6)
+    art = lambda: Art((-58, -14), (58, 68), 20)
+    name = art().words("QUANTUM", (c, 42.5), 2.1, "Futura.ttc", turn=180, wide=1.3, index=2, track=0.12)
+    sub = art().words("MAX", (c, 38.0), 1.7, "Futura.ttc", turn=180, wide=1.4, index=2, slant=0.15).words("SPEED WAVE 2.0", (c, 10.8), 1.15, "Arial.ttf", turn=180, track=0.15)
+    brand = art().words("Callaway", (c + 38, 47), 2.6, "Futura.ttc", turn=128, index=2)
+    N, M, B = (a.sheet(0.02) for a in (name, sub, brand))
+    frame = np.array([0.24, 0.265, 0.30])
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK * 0.8, 0.09)
+        face, top, under = parts_of(w, p)
+        mid = s.read(center, x, z)
+        w.over(paint, np.clip(mid / 0.2, 0, 1) * under, frame, rough=0.30, metal=0.7)
+        w.over(paint, np.clip(-mid / 0.2, 0, 1) * under, (0.034, 0.034, 0.035), rough=0.30 + 0.03 * grain.read(x, z, 9.0, 0.12), metal=0.75)
+        for g in pods:
+            d = s.read(g, x, z)
+            w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.012, 0.012, 0.013), rough=0.35, metal=0.3)
+            rows = np.clip((0.2 - np.abs(z / 0.9 % 1 - 0.5)) / 0.08, 0, 1)
+            w.over(paint, rows * np.clip((-d - 0.8) / 0.2, 0, 1) * under * 0.7, (0.05, 0.05, 0.052), rough=0.35, metal=0.5, height=0.04)
+        w.over(paint, np.clip(1 - np.abs(s.read(gem, x, z) + 0.4) / 0.3, 0, 1) * under, (0.004, 0.004, 0.004), rough=0.5)
+        red = (np.abs(x - c) < 1.6) & (np.abs(z - 15.0) < 0.45) & under
+        w.over(paint, red * 1.0, (0.55, 0.012, 0.016), rough=0.35, metal=0)
+        w.over(paint, name.read(N, x, z) * under, (0.78, 0.78, 0.77), rough=0.35)
+        w.over(paint, sub.read(M, x, z) * under, (0.28, 0.28, 0.28), rough=0.4)
+        w.over(paint, brand.read(B, x, z) * under, (0.09, 0.10, 0.115), rough=0.4, metal=0.5)
+        for b in bolts:
+            bolt_on(w, paint, x, z, under, *b, face=(0.035, 0.035, 0.036), text=False)
+        # face: dark brushed steel, two pale lines, five pale grooves
+        f = y - 18
+        w.over(paint, face * 1.0, (0.045, 0.045, 0.046), rough=0.34 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.85)
+        half = 17 - 0.1 * f
+        w.over(paint, np.clip(1 - np.abs(np.abs(x) - half) / 0.3, 0, 1) * (np.abs(f) < 11) * face, (0.60, 0.59, 0.56), rough=0.5, metal=0)
+        for q in range(-2, 3):
+            line = (np.abs(f - q * 4.2) < 0.36) & (np.abs(x) < half + 14 - 2.4 * abs(q)) & (np.abs(x) > half + 1.2) & face
+            thin = (np.abs(f - q * 4.2) < 0.22) & (np.abs(x) < 11 - 2 * abs(q)) & (abs(q) < 2) & face
+            w.over(paint, line | thin, (0.68, 0.67, 0.64), rough=0.5, metal=0, height=-0.08)
+        return paint
+    w.finish("quantum-hybrid", field, look, out, count=28000)
+
+
+HEADS = {"qi4d": qi4d, "gts3": gts3, "qi4d-fairway": qi4d_fairway, "quantum-hybrid": quantum_hybrid}
 
 if __name__ == "__main__":
     # a folder, then the names to carve. all of them without any
