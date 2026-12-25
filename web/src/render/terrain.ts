@@ -337,6 +337,8 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           vec3 wn = normalize(vec3((w1 + w2).x * 0.10 * calm, 1.0, (w1 + w2).y * 0.10 * calm));
           vec3 r = reflect(-look, wn);
           r.y = abs(r.y) + 0.004;
+          // back to length one after that nudge, or the sun's spot below blows up
+          r = normalize(r);
           // looked up a bit higher than it should be, a pond in the shade of trees never mirrors the bright horizon
           vec3 mirror = textureCube(skyMap, vec3(-r.x, r.y + 0.16, r.z)).rgb * 0.24;
           // walks along the reflected line and gathers the trees it passes. steps get longer with distance and each one looks at
@@ -360,7 +362,9 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           float fres = 0.03 + 0.97 * pow(1.0 - max(dot(look, wn), 0.0), 5.0);
           vec3 deep = vec3(0.010, 0.034, 0.030) * 1.5;
           vec3 pond = mix(deep, mirror, clamp(fres * 1.25 + 0.06, 0.0, 1.0));
-          pond += sunColor * pow(max(dot(r, sunDir), 0.0), 900.0) * 22.0 * sun;
+          // the sun in the water: a small bright spot with a soft glow, a wide one paints a whole small pond white
+          float glint = max(dot(r, sunDir), 0.0);
+          pond += sunColor * (pow(glint, 9000.0) * 1.2 + pow(glint, 900.0) * 0.06) * sun * (1.0 - seen);
           // a thin wet bank where the grass meets the water
           result *= 1.0 - 0.5 * smoothstep(0.1, 0.5, a.a);
           result = mix(result, pond, water);
