@@ -137,7 +137,8 @@ export function treeShapes(): TreeShape[] {
   return [broadleaf(11, 1), broadleaf(29, 0.92), broadleaf(47, 1.08), broadleaf(83, 1), conifer(5, 1), conifer(17, 0.86)];
 }
 
-// paints four little pictures of foliage: two bunches of leaves, two needle branches. white to grey, the shader adds the color
+// paints four little pictures of foliage: two bunches of leaves, two needle branches. red is how light it is, green is how warm its
+// color gets, the shader does the rest
 export function leafTexture(): THREE.DataTexture {
   const N = 1024, H = N / 2;
   const canvas = document.createElement('canvas');
@@ -151,25 +152,28 @@ export function leafTexture(): THREE.DataTexture {
     g.clip();
     // leaves pile up from the middle, darker ones first so the light ones sit on top
     // they grow in a dozen sprigs that stick out unevenly, so a card never looks like a round disc
-    const sprigs = Array.from({ length: 13 }, (_, k) => {
-      const a = k * 2.4 + rand(), d = H * (0.08 + 0.25 * Math.sqrt(k / 13)) * (0.7 + 0.5 * rand());
-      return { x: tile * H + H / 2 + Math.cos(a) * d, y: H / 2 + Math.sin(a) * d, r: H * (0.07 + 0.075 * rand()) };
+    const sprigs = Array.from({ length: 22 }, (_, k) => {
+      const a = k * 2.4 + rand(), d = H * (0.05 + 0.31 * Math.sqrt(k / 22)) * (0.7 + 0.5 * rand());
+      return { x: tile * H + H / 2 + Math.cos(a) * d, y: H / 2 + Math.sin(a) * d, r: H * (0.055 + 0.06 * rand()) };
     });
-    for (let i = 0; i < 1500; i++) {
+    const many = 4200;
+    for (let i = 0; i < many; i++) {
       const sprig = sprigs[Math.floor(rand() * sprigs.length)];
       const a = rand() * 6.283, d = rand() ** 0.7 * sprig.r;
       const x = sprig.x + Math.cos(a) * d, y = sprig.y + Math.sin(a) * d;
-      const l = 70 + 165 * (i / 1500) + 15 * (rand() - 0.5);
-      g.fillStyle = `rgb(${l},${l},${l})`;
+      const l = 62 + 150 * (i / many) + 40 * (rand() - 0.5), warm = Math.round(90 + 130 * rand() * rand());
       g.save();
       g.translate(x, y);
       g.rotate(rand() * 6.283);
-      const s = 9 + 6 * rand();
-      g.beginPath();
-      g.moveTo(-s, 0);
-      g.quadraticCurveTo(0, -s * 0.72, s, 0);
-      g.quadraticCurveTo(0, s * 0.72, -s, 0);
-      g.fill();
+      // folded along the middle, one half catches more light than the other
+      const s = 5.5 + 4 * rand();
+      for (const k of [-1, 1]) {
+        g.fillStyle = `rgb(${Math.round(l + k * 16)},${warm},0)`;
+        g.beginPath();
+        g.moveTo(-s, 0);
+        g.quadraticCurveTo(0, k * s * 0.8, s, 0);
+        g.fill();
+      }
       g.restore();
     }
     g.restore();
@@ -183,7 +187,7 @@ export function leafTexture(): THREE.DataTexture {
       const reach = H * 0.44 * Math.sin(Math.min(1, t * 1.6 + 0.12) * 1.57) * (1 - t * 0.72) * (0.75 + 0.25 * Math.sin(t * 40 + tile * 2));
       const side = rand() < 0.5 ? -1 : 1;
       const from = rand() * 0.7, l = 100 + 140 * rand();
-      g.strokeStyle = `rgb(${l},${l},${l})`;
+      g.strokeStyle = `rgb(${l},${Math.round(80 + 80 * rand())},0)`;
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(x0 + side * reach * from, y + reach * from * 0.35);
@@ -193,7 +197,7 @@ export function leafTexture(): THREE.DataTexture {
   }
   // spreads the leaf grey into the see through pixels, otherwise black edges creep in from far away
   const img = g.getImageData(0, 0, N, N);
-  for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] < 128) img.data[i] = img.data[i + 1] = img.data[i + 2] = 165;
+  for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] < 128) { img.data[i] = 150; img.data[i + 1] = 125; }
   const tex = new THREE.DataTexture(new Uint8Array(img.data.buffer), N, N) ;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

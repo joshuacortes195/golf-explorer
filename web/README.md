@@ -1,6 +1,6 @@
 # Golf Explorer
 
-![The 4th at Torrey Pines South from the air, with the green on top of the cliffs and the beach below](public/preview.jpg)
+![The 7th at Pebble Beach from the air, a small green on a point with cliffs and surf around it](public/preview.jpg)
 
 A guide to real golf courses in 3D, built from public laser scans of the ground: how far it is to the green and every bunker, and which way each green falls. You can fly the holes, play them, and build your own clubs. Seven courses are in it, from Pebble Beach and Torrey Pines South to Goose Creek, with hills and trees where the scan found them and a ball that flies on published wind tunnel and test range numbers.
 
@@ -94,7 +94,9 @@ The 56 degree wedge has no published row, so its launch numbers are my guess. Th
 - the club swings from two joints, the shoulders and the wrists, and the ball leaves at the moment the face gets there. If you asked your system for less motion the swing is skipped
 - the first time you open it, the camera falls out of the clouds onto the start screen's own view. The clouds are seven flat sheets worked out in one pass over the screen, and it all happens after the speed test, so it costs no loading time. Any tap, key or scroll skips it, and shared links, a refresh and people who asked for less motion never get it
 - shaders get built while the loading screen is up, or while you read the start screen, so the first swing doesn't stutter
-- five quality levels. It times itself while loading, then keeps watching and steps up or down
+- the scene gets drawn into a picture that can hold brighter than white, then finished: soft dark where things touch (twelve looks around each spot, at half size), a glow around the brightest parts, and a film like tone curve. It's skipped on the slope map, so its colors match the key
+- close grass has single blades, clouds drag soft shadows over the course, leaves shade the leaves behind them, and cliffs get their rock looked up from the side so it doesn't smear
+- seven quality levels, the top one is for a real graphics card. It times itself while loading, then keeps watching and steps up or down
 
 ## What isn't real
 

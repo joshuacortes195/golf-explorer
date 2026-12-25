@@ -53,7 +53,8 @@ export function buildSea(level: number): THREE.Mesh {
         vec2 edge = abs(p) / (farInfo.xy * farInfo.z * 0.5);
         shore *= 1.0 - smoothstep(0.9, 1.0, max(edge.x, edge.y));
         vec3 deep = mix(vec3(0.010, 0.050, 0.085), vec3(0.030, 0.150, 0.150), smoothstep(0.05, 0.6, shore));
-        vec3 color = mix(deep * (skyColor * 0.9 + sunColor * 0.32), sky, shine);
+        float cloud = cloudAt(p);
+        vec3 color = mix(deep * (skyColor * 0.9 + sunColor * 0.32 * cloud), sky, shine);
         // a line of surf where the sea meets land
         float surf = smoothstep(0.42, 0.62, shore + (wave.x + chop.y) * 0.25 + 0.05 * sin(time * 0.6 + p.x * 0.02));
         // up close it finds the real waterline: walks toward land until the ground comes up, then halves the gap a few times
@@ -76,9 +77,9 @@ export function buildSea(level: number): THREE.Mesh {
           surf = mix(max(roll, wash) * 1.5, surf, smoothstep(900.0, 1800.0, d));
           color = mix(color, vec3(0.045, 0.190, 0.180), 0.45 * (1.0 - smoothstep(0.0, 60.0, far_)) * (1.0 - smoothstep(900.0, 1800.0, d)));
         }
-        color = mix(color, vec3(0.75, 0.78, 0.78), clamp(surf, 0.0, 1.5) * 0.55);
+        color = mix(color, vec3(0.75, 0.78, 0.78), clamp(surf, 0.0, 1.5) * 0.55 * mix(0.6, 1.0, cloud));
         // the sun's glitter road
-        color += sunColor * pow(max(dot(normalize(reflect(-look, normalize(vec3(tilt.x * 1.6, 1.0, tilt.y * 1.6)))), sunDir), 0.0), 260.0) * 1.3;
+        color += sunColor * pow(max(dot(normalize(reflect(-look, normalize(vec3(tilt.x * 1.6, 1.0, tilt.y * 1.6)))), sunDir), 0.0), 260.0) * 1.3 * cloud;
         // a sea haze that never quite hides the horizon
         float s = pow(max(dot(-look, sunDir), 0.0), 5.0);
         color = mix(color, mix(hazeFar, hazeSun, s), 0.80 * (1.0 - exp(-pow(d / 9000.0, 1.1))));
@@ -92,9 +93,9 @@ export function buildSea(level: number): THREE.Mesh {
   return mesh;
 }
 
-// towns: plain low boxes on built up ground near the course. only "there are buildings here" is real, each box is made up
+// towns: low houses on built up ground near the course. only "there are buildings here" is real, each house is made up
 const MOST = 7000;
-export function buildTown(land: Land, phone: boolean): THREE.Mesh | null {
+export function buildTown(land: Land, phone: boolean): { mesh: THREE.Mesh; spots: number[][] } | null {
   const info = land.course.info.far?.land;
   if (!info || !land.farMap) return null;
   const rand = rng(41);
@@ -152,7 +153,8 @@ export function buildTown(land: Land, phone: boolean): THREE.Mesh | null {
     uniforms: { ...shared },
     vertexShader: /* glsl */ `
       attribute vec3 spot; attribute vec4 size; attribute float roof;
-      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying float vUp;
+      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying vec3 vHouse; varying vec2 vWide; varying float cloud;
+      ${LIGHT_GLSL}
       void main() {
         // each block of town is turned its own way
         float turn = floor(sin(floor(spot.x / 260.0) * 12.9 + floor(spot.z / 260.0) * 78.2) * 3.0) * 0.4;
@@ -162,23 +164,50 @@ export function buildTown(land: Land, phone: boolean): THREE.Mesh | null {
         if (position.y < 0.01) q.y = -3.0;
         vAt = spot + vec3(q.x * c - q.z * s, q.y, q.x * s + q.z * c);
         vN = vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c);
-        vRoof = roof; vPick = size.w; vUp = position.y;
+        cloud = cloudAt(spot.xz);
+        vRoof = roof; vPick = size.w;
+        // where on the wall this is, in metres: along it, up it, and how tall it is under the roof
+        vHouse = vec3(abs(normal.x) > 0.5 ? position.z * size.y : position.x * size.x, q.y, 0.7 * size.z);
+        vWide = vec2(abs(normal.x) > 0.5 ? size.y : size.x, position.x * size.x);
         gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       #include <common>
-      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying float vUp;
+      varying vec3 vAt; varying vec3 vN; varying float vRoof; varying float vPick; varying vec3 vHouse; varying vec2 vWide; varying float cloud;
       ${LIGHT_GLSL}
       void main() {
         vec3 wall = mix(vec3(0.30, 0.27, 0.22), vec3(0.36, 0.35, 0.33), fract(vPick * 7.0));
         vec3 tiles = vPick < 0.55 ? mix(vec3(0.19, 0.095, 0.060), vec3(0.23, 0.13, 0.085), fract(vPick * 13.0)) : mix(vec3(0.10, 0.10, 0.10), vec3(0.20, 0.19, 0.175), fract(vPick * 17.0));
         vec3 n = normalize(vN);
-        vec3 color = mix(wall, tiles, vRoof) * (sunColor * max(dot(n, sunDir), 0.0) + ambientAt(n)) * mix(0.55 + 0.6 * vUp, 1.0, vRoof);
+        float dist = distance(vAt, cameraPosition), soft = dist * 0.0012 + 0.02;
+        float glass = 0.0;
+        if (vRoof < 0.5) {
+          // a window every few metres on each floor, with a pale frame. they melt into the wall when they get too small to see
+          vec2 w = vec2(mod(vHouse.x + 1.35, 2.7) - 1.35, mod(vHouse.y, 2.7) - 1.5);
+          vec2 half_ = vec2(0.55 + 0.3 * step(0.5, fract(vPick * 23.0)), 0.6);
+          vec2 off = abs(w) - half_;
+          float room = step(abs(vHouse.x), vWide.x * 0.5 - 0.9) * step(vHouse.y, vHouse.z - 0.35) * step(0.0, vHouse.y);
+          glass = (1.0 - smoothstep(-soft, soft, max(off.x, off.y))) * room;
+          float frame = (1.0 - smoothstep(-soft, soft, max(off.x, off.y) - 0.12)) * room;
+          wall = mix(wall, vec3(0.52, 0.50, 0.46), frame * 0.7);
+          // dark right under the roof's edge and where the wall meets the ground
+          wall *= 1.0 - 0.45 * smoothstep(vHouse.z - 0.9, vHouse.z, vHouse.y);
+          wall *= 0.62 + 0.38 * smoothstep(-0.2, 1.6, vHouse.y);
+        } else {
+          // rows of tiles
+          float row = fract(abs(vWide.y) / 0.42);
+          tiles *= 1.0 - 0.28 * smoothstep(0.65, 1.0, row) * (1.0 - smoothstep(50.0, 160.0, dist));
+          tiles *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.5, abs(vWide.y)));
+        }
+        vec3 color = mix(wall, tiles, vRoof) * (sunColor * cloud * max(dot(n, sunDir), 0.0) + ambientAt(n));
+        // glass is dark and mirrors a bit of sky
+        vec3 look = normalize(cameraPosition - vAt);
+        color = mix(color, vec3(0.018, 0.024, 0.030) + skyColor * (0.10 + 0.5 * pow(1.0 - max(dot(look, n), 0.0), 4.0)), glass);
         gl_FragColor = vec4(addHaze(color, vAt), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }));
   mesh.frustumCulled = false;
-  return mesh;
+  return { mesh, spots: spots.slice(0, n) };
 }

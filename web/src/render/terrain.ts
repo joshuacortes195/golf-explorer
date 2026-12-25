@@ -141,7 +141,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
     fragmentShader: /* glsl */ `
       #include <common>
       varying vec3 vAt;
-      uniform sampler2D slopeMap, coverA, coverB, shadeMap, errorMap, farLand, farSlope, farShade;
+      uniform sampler2D slopeMap, coverA, coverB, bladeMap, shadeMap, errorMap, farLand, farSlope, farShade;
       uniform vec2 aroundHalf;
       uniform float seaY;
       uniform vec4 farInfo;
@@ -214,6 +214,18 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           lift = textureGrad(noiseMap, q + vec2(1.0 / 256.0, 0.0), dx, dy).g - fine.g;
           lift2 = textureGrad(noiseMap, q + vec2(0.0, 1.0 / 256.0), dx, dy).g - fine.g;
         }
+        // single blades for the last few steps, two layers turned against each other so the tile never shows
+        float tight = 1.0 - smoothstep(7.0, 34.0, dist);
+        float blade = 0.5;
+        vec2 comb = vec2(0.0);
+        vec2 bx = dFdx(p) / 0.62, by = dFdy(p) / 0.62;
+        if (tight > 0.0) {
+          vec2 q = p / 0.62;
+          float one = textureGrad(bladeMap, q, bx, by).r;
+          vec2 q2 = mat2(0.8, 0.6, -0.6, 0.8) * p / 1.31 + 0.4;
+          blade = one * 0.62 + textureGrad(bladeMap, q2, bx * 0.47, by * 0.47).r * 0.38;
+          comb = (vec2(textureGrad(bladeMap, q + vec2(1.5 / 512.0, 0.0), bx, by).r, textureGrad(bladeMap, q + vec2(0.0, 1.5 / 512.0), bx, by).r) - one) * tight;
+        }
         vec4 mid = texture2D(noiseMap, p / 11.0 + 0.3);
         vec4 big = texture2D(noiseMap, p / 83.0 + 0.6);
         float nearby = 1.0 - smoothstep(60.0, 260.0, dist);
@@ -239,7 +251,8 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         float collar = edge(a.g * 1.45, 0.10);
         float green = edge(a.g, 0.05);
         float sand = edge(a.b + (fine.g - 0.5) * 0.12, 0.04);
-        float water = edge(a.a, 0.03) * smoothstep(0.5, 1.0, up);
+        // the map's sea runs a few metres up a cliff in places, and no pond lies on a steep bank
+        float water = edge(a.a, 0.03) * smoothstep(0.5, 1.0, up) * (1.0 - smoothstep(0.22, 0.45, steep));
         float path = edge(b.r * 1.15, 0.08);
         float tee = edge(b.g, 0.06);
         float wild = max(edge(b.b, 0.25), beyond);
@@ -274,8 +287,18 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         if (bare > 0.0) {
           float layer = texture2D(noiseMap, vec2(vAt.y / 23.0, (p.x + p.y) / 900.0)).b;
           vec3 stone = mix(vec3(0.200, 0.128, 0.074), vec3(0.330, 0.250, 0.160), smoothstep(0.3, 0.7, layer)) * (0.75 + 0.5 * mid.b);
+          // looked at from the side, not from above, or every speck smears down the face. two sides, blended by which way it leans
+          vec2 lean = s * s / max(dot(s, s), 1e-4);
+          vec2 wallA = vec2(p.y, vAt.y * 1.5), wallB = vec2(p.x, vAt.y * 1.5);
+          vec4 chunk = mix(texture2D(noiseMap, wallB / 19.0), texture2D(noiseMap, wallA / 19.0), lean.x);
+          vec4 grit = mix(texture2D(noiseMap, wallB / 4.7 + 0.3), texture2D(noiseMap, wallA / 4.7 + 0.3), lean.x);
+          stone *= (0.55 + 0.9 * chunk.g) * mix(1.0, 0.6 + 0.8 * grit.g, 1.0 - smoothstep(60.0, 420.0, dist));
+          // dark cracks where the chunks meet
+          stone *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.09, abs(chunk.b - 0.5)));
           rough = mix(rough, stone, bare * 0.9);
         }
+        // nothing grows where waves reach, that's bare wet rock
+        rough = mix(rough, vec3(0.105, 0.082, 0.058) * (0.6 + 0.8 * mid.g), 1.0 - smoothstep(1.2, 3.2, up + (mid.g - 0.5) * 1.6));
         // the beach: dry sand up to a few metres over the sea, dark and wet along the water
         float beach = (1.0 - smoothstep(2.4, 5.5, up + (slow.b - 0.5) * 4.0)) * open_ * (1.0 - smoothstep(0.35, 0.8, steep));
         if (beach > 0.0) {
@@ -296,12 +319,18 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         vec3 putt = vec3(0.070, 0.152, 0.030) * (1.0 + 0.045 * bands) * (1.0 + (fine.r - 0.5) * 0.10 * close);
         color = mix(color, putt, green);
         color = mix(color, vec3(0.058, 0.130, 0.022) * (1.0 + 0.07 * sign(g1) * nearby) * (0.92 + 0.16 * fine.r), tee);
+        // the blades: dark in between, light on top, finer on a green
+        float cut = mix(1.0, 0.55, green);
+        color *= mix(1.0, mix(0.42, 1.62, blade), tight * cut);
+        // some straw and some fresh growth, so a fairway isn't one flat green
+        color *= mix(vec3(1.0), mix(vec3(0.90, 0.98, 0.92), vec3(1.16, 1.02, 0.86), smoothstep(0.35, 0.65, slow.b * 0.6 + mid.b * 0.4)), 0.8);
 
         // cart path, pale concrete with worn grass at the sides
         color = mix(color, vec3(0.235, 0.215, 0.180) * (0.85 + 0.3 * fine.g), path);
 
         // small bumps for the grass, bigger soft ones for raked sand
         vec2 bump = vec2(lift, lift2) * close * mix(3.2, 0.7, max(fairway, max(green, tee)));
+        bump += comb * 1.5 * mix(1.0, 0.5, green);
         // the lip: turf hangs over the edge of a bunker and throws a thin shadow into it
         float lip = smoothstep(0.42, 0.5, a.b) * (1.0 - smoothstep(0.5, 0.72, a.b));
         float rake = sin((p.x * 0.8 + p.y * 0.6 + mid.g * 2.2) * 34.0);
@@ -314,7 +343,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         float hollow = 1.0 - clamp((packedSlope.b - 0.5) * 1.2, 0.0, 0.45) * (1.0 - beyond);
 
         // sun, sky light and a soft sheen when you look across lit grass toward the sun
-        float sun = sunAt(vAt, shade);
+        float sun = sunAt(vAt, shade) * cloudAt(p);
         if (dist < 160.0) {
           float pixel = fwidth(dist) + dist * 0.0006;
           for (int i = 0; i < 4; i++) {

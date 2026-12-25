@@ -1,6 +1,6 @@
 # Golf Explorer
 
-![The 4th at Torrey Pines South from the air, with the green on top of the cliffs and the beach below](web/public/preview.jpg)
+![The 7th at Pebble Beach from the air, a small green on a point with cliffs and surf around it](web/public/preview.jpg)
 
 A 3D guide to real golf courses. See how far it is to the front, middle and back of the green from anywhere, what it takes to clear each bunker, and which way every green falls. The ground comes from public laser scans. You can also fly the holes, play them, put your own clubs together from real heads, shafts and grips, or give it your launch monitor numbers and get a bag picked for you.
 

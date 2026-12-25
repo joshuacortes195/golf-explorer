@@ -11,9 +11,10 @@ import { bakeMaps, type CourseMaps } from './maps.ts';
 import { ClubRig } from './club.ts';
 import { buildCup } from './cup.ts';
 import { loadModel } from './models.ts';
+import { Post } from './post.ts';
 import { Ribbon, SCREEN } from './ribbon.ts';
 import { Rig } from './rig.ts';
-import { SUN, noiseTexture, shared } from './shared.ts';
+import { SUN, bladeTexture, noiseTexture, shared } from './shared.ts';
 import { buildSky } from './sky.ts';
 import { Studio } from './studio.ts';
 import type { Look } from './custom.ts';
@@ -22,14 +23,18 @@ import { Terrain, groundY } from './terrain.ts';
 import { Trees } from './trees.ts';
 
 // how much work the picture is allowed to be, best first. pixel: most pixels per css pixel. near: metres of leafy trees.
-// grass: tufts across the carpet. shadow: sharp shadows near the camera
+// grass: tufts across the carpet. shadow: sharp shadows near the camera. film: the finishing
+// pass, and how many samples smooth the edges in it. 0 is without
 const LEVELS = [
-  { pixel: 2, near: 85, grass: 170, shadow: true },
-  { pixel: 1.5, near: 62, grass: 130, shadow: true },
-  { pixel: 1.2, near: 46, grass: 96, shadow: true },
-  { pixel: 1, near: 34, grass: 64, shadow: true },
-  { pixel: 0.8, near: 24, grass: 0, shadow: false },
+  { pixel: 2, near: 130, grass: 230, shadow: true, film: 4 },
+  { pixel: 2, near: 85, grass: 170, shadow: true, film: 4 },
+  { pixel: 1.5, near: 62, grass: 130, shadow: true, film: 4 },
+  { pixel: 1.2, near: 46, grass: 96, shadow: true, film: 2 },
+  { pixel: 1, near: 34, grass: 64, shadow: true, film: 2 },
+  { pixel: 0.9, near: 26, grass: 40, shadow: true, film: 2 },
+  { pixel: 0.8, near: 24, grass: 0, shadow: false, film: 0 },
 ];
+const PHONE_START = 2;
 const SHADOW_REACH = 44;
 const SHADOW_SIZE = 2048;
 
@@ -39,7 +44,7 @@ export type Tag = 'pin' | 'land';
 export class Stage {
   readonly rig = new Rig();
   readonly canvas: HTMLCanvasElement;
-  level = 1;
+  level = 2;
   fps = 0;
   // little labels that float over things in the scene, moved every frame without going through react
   private tags: Partial<Record<Tag, HTMLElement | null>> = {};
@@ -51,6 +56,7 @@ export class Stage {
   private readonly tagAt: Record<Tag, THREE.Vector3 | null> = { pin: null, land: null };
 
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly post = new Post();
   private readonly scene = new THREE.Scene();
   private terrain: Terrain | null = null;
   private trees: Trees | null = null;
@@ -104,7 +110,8 @@ export class Stage {
     // film like tone curve, so bright sand and dark woods both keep their detail
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    shared.noiseMap.value = noiseTexture();
+    shared.noiseMap.value = shared.cloudMap.value = noiseTexture();
+    shared.bladeMap.value = bladeTexture();
     this.scene.add(buildSky(this.renderer, this.phone ? 512 : 1024));
 
     // lights for the modeled things. the ground and trees use the same sun through their own shaders
@@ -174,13 +181,18 @@ export class Stage {
     this.maps = bakeMaps(this.renderer, land, course.trees, this.phone);
     this.terrain = new Terrain(land, this.maps.error);
     this.trees = new Trees(this.renderer, land, this.phone);
-    this.maps.shadeAround(this.trees.spots());
     this.scene.add(this.terrain.mesh, this.trees.group);
     this.around.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
     this.around.clear();
     if (land.sea !== null) this.around.add(buildSea(land.sea));
     const town = buildTown(land, this.phone);
-    if (town) this.around.add(town);
+    if (town) this.around.add(town.mesh);
+    // trees and houses darken the land around. a house counts as a round thing as tall and wide as it is
+    const houses = (town?.spots ?? []).flatMap(([x, y, z, wide, deep, tall]) => [x, z, y, tall, (wide + deep) * 0.27]);
+    const trees = this.trees.spots(), all = new Float32Array(trees.length + houses.length);
+    all.set(trees);
+    all.set(houses, trees.length);
+    this.maps.shadeAround(all);
     this.rig.ground = (x, z) => groundY(land, x, z);
     this.rig.canopy = (x, z, reach) => land.canopyTop(x, z, reach);
     await this.placeProps(course, land);
@@ -271,7 +283,7 @@ export class Stage {
     if (!name) { this.club.group.visible = false; return; }
     const model = await loadModel(name);
     // its shaders get built off to the side first, showing it right away would freeze a frame or two
-    await this.renderer.compileAsync(model.object, this.rig.camera, this.scene);
+    await this.compile(model.object, this.scene);
     // another club may have been picked in the meantime
     if (this.clubName === name) this.club.setModel(model);
   }
@@ -355,7 +367,7 @@ export class Stage {
   // builds one club's shaders for the course, so changing clubs doesn't freeze a frame
   async readyClub(name: string) {
     const { object } = await loadModel(name);
-    await this.renderer.compileAsync(object, this.rig.camera, this.scene);
+    await this.compile(object, this.scene);
     // the last bit of setup only happens on a real draw, so it gets one with everything but the lights hidden
     await this.beforeFrame(() => {
       if (this.inStudio || this.shot) return;
@@ -379,6 +391,13 @@ export class Stage {
 
   // draws something into a single pixel in the corner. the real frame right after covers it before anyone sees
   private hiddenPixel(scene: THREE.Scene, camera: THREE.Camera) {
+    // clubs on the course go through the finishing pass, its own picture gets wiped at the start of the next frame
+    if (scene === this.scene && this.film) {
+      this.renderer.setRenderTarget(this.post.target);
+      this.renderer.render(scene, camera);
+      this.renderer.setRenderTarget(null);
+      return;
+    }
     this.renderer.setScissorTest(true);
     this.renderer.setScissor(0, 0, 1, 1);
     this.renderer.render(scene, camera);
@@ -527,6 +546,7 @@ export class Stage {
       return;
     }
     shared.time.value += this.still ? 0 : dt;
+    shared.cloudTime.value = shared.time.value;
     this.stepShot(dt);
     if (this.raf) this.stepArrival();
     this.rig.update(dt);
@@ -541,8 +561,32 @@ export class Stage {
     this.terrain?.update(camera, camera.position.y - this.rig.height);
     this.trees?.update(camera);
     this.grass.update(camera, this.rig.height);
-    this.renderer.render(this.scene, camera);
+    this.paint();
     this.moveTags();
+  }
+
+  // the finishing pass stays out of the way of the slope map, its colors have to match the key next to it
+  private get film() { return LEVELS[this.level].film > 0 && !this.green.group.visible; }
+
+  // draws the scene, through the finishing pass when this level has one
+  private paint() {
+    if (this.film) this.post.render(this.renderer, this.scene, this.rig.camera);
+    else this.renderer.render(this.scene, this.rig.camera);
+  }
+
+  private sizePost() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const { film } = LEVELS[this.level];
+    if (film) this.post.setSize(size.x, size.y, film);
+    else this.post.rest();
+  }
+
+  // builds something's shaders for where it's going to be drawn. three makes different ones for the canvas and for the finishing pass
+  private compile(object: THREE.Object3D, scene?: THREE.Scene) {
+    this.renderer.setRenderTarget(this.film ? this.post.target : null);
+    const ready = this.renderer.compileAsync(object, this.rig.camera, scene);
+    this.renderer.setRenderTarget(null);
+    return ready;
   }
 
   // moves the arrival along. if it ever breaks, the start screen is already there
@@ -593,13 +637,13 @@ export class Stage {
     this.club.setModel(model);
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    await this.renderer.compileAsync(this.scene, this.rig.camera);
+    await this.compile(this.scene);
     this.shadowStale = true;
     this.draw(0);
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) o.visible = true;
     });
-    this.renderer.render(this.scene, this.rig.camera);
+    this.paint();
     for (const o of hidden) o.visible = false;
   }
 
@@ -608,7 +652,7 @@ export class Stage {
     const gl = this.renderer.getContext();
     const px = new Uint8Array(4);
     this.best = 0;
-    for (this.level = this.phone ? 1 : 0; this.level < LEVELS.length - 1; this.level++) {
+    for (this.level = this.phone ? PHONE_START : 0; this.level < LEVELS.length - 1; this.level++) {
       this.applyLevel();
       const times: number[] = [];
       for (let i = 0; i < 6; i++) {
@@ -620,7 +664,7 @@ export class Stage {
       }
       // the first ones also build shaders, so the quickest few count
       const ms = times.toSorted((a, b) => a - b)[1];
-      if (ms < 15) break;
+      if (ms < 16.8) break;
       // far too slow for this gpu, so it never gets tried again later. close calls still get another go
       if (ms > 30) this.best = this.level + 1;
     }
@@ -631,6 +675,7 @@ export class Stage {
     const l = LEVELS[this.level];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, l.pixel));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.sizePost();
     if (this.trees) this.trees.near = l.near;
     this.grass.setSize(this.phone ? Math.round(l.grass * 0.7) : l.grass);
     this.shadowStale = true;
@@ -661,6 +706,7 @@ export class Stage {
   readonly resize = () => {
     SCREEN.set(window.innerWidth, window.innerHeight);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.sizePost();
     this.rig.resize(window.innerWidth / window.innerHeight);
   };
 
@@ -702,7 +748,7 @@ export class Stage {
 
   // numbers for checking how heavy the picture is
   stats() {
-    const { calls, triangles } = this.renderer.info.render;
+    const { calls, triangles } = this.film && !this.inStudio ? this.post.drawn : this.renderer.info.render;
     return { fps: this.fps, level: this.level, calls, triangles, pieces: this.terrain?.pieces ?? 0, flatTrees: this.trees?.shown ?? 0 };
   }
 
@@ -716,6 +762,7 @@ export class Stage {
     this.trees?.dispose();
     this.maps?.dispose();
     this.grass.dispose();
+    this.post.dispose();
     this.trail.dispose();
     this.aimLine.dispose();
     this.renderer.dispose();

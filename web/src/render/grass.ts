@@ -71,7 +71,7 @@ export class Grass {
           // colored and lit like the ground it grows from, a bit lighter toward the tip
           vec2 packed = (textureLod(slopeMap, uv, 0.0).rg - 0.502) * 2.0;
           vec3 n = normalize(vec3(-sign(packed.x) * packed.x * packed.x * 2.0, 1.0, -sign(packed.y) * packed.y * packed.y * 2.0));
-          float sun = 1.0 - shade.r;
+          float sun = (1.0 - shade.r) * cloudAt(p);
           vec3 look = normalize(cameraPosition - vAt);
           float through = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.8 * bend;
           vec3 base = roughColor(p) * (0.55 + 0.75 * bend) * (0.85 + 0.4 * r2);

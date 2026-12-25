@@ -31,15 +31,15 @@ float inTheWay(vec3 at, float crown) {
 const TREE_COLOR = /* glsl */ `
 ${LIGHT_GLSL}
 uniform float conifer;
-vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look) {
+vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look, float sun) {
   vec3 base = conifer > 0.5 ? mix(vec3(0.016, 0.034, 0.013), vec3(0.032, 0.054, 0.018), r) : mix(vec3(0.026, 0.052, 0.010), vec3(0.054, 0.082, 0.015), r);
   float wrap = max((dot(n, sunDir) + 0.25) / 1.25, 0.0);
   // sun shining through the leaves when you look toward it
-  float glow = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.5 * shade;
-  return base * (0.2 + 1.15 * grey) * (sunColor * (wrap * shade * 1.05 + glow) + ambientAt(n) * (0.25 + 0.75 * shade));
+  float glow = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.6 * shade;
+  return base * (0.3 + 1.35 * grey) * (sunColor * sun * (wrap * shade * 1.05 + glow) + ambientAt(n) * (0.45 + 0.85 * shade));
 }
-vec3 barkLight(vec3 n, float shade) {
-  return vec3(0.095, 0.075, 0.055) * (sunColor * max(dot(n, sunDir), 0.0) * shade + ambientAt(n) * 0.7);
+vec3 barkLight(vec3 n, float shade, float sun) {
+  return vec3(0.095, 0.075, 0.055) * (sunColor * sun * max(dot(n, sunDir), 0.0) * shade + ambientAt(n) * 0.7);
 }
 `;
 
@@ -119,6 +119,8 @@ export class Trees {
       if (!(tall > 1.5) || !(r > 0.3)) continue;
       // on a face steeper than 45 degrees the scan mostly sees the cliff itself, not a tree
       if (tall < 8 && land.normal(t[i], t[i + 1])[1] < 0.7) continue;
+      // rocks out in the surf stick up like trees do in the scan
+      if (land.sea !== null && t[i + 2] < land.sea + 1.8) continue;
       // which kind of tree it is isn't in the data. tall and narrow gets drawn as a conifer, the rest as broadleaf
       const slim = r / tall;
       const cone = slim < 0.17 ? rand() < 0.8 : slim < 0.22 && rand() < 0.3;
@@ -274,6 +276,9 @@ export class Trees {
         }`,
       fragmentShader: /* glsl */ `
         #include <common>
+        #ifndef PHOTO
+          uniform highp sampler2DShadow nearShadow; uniform mat4 nearMatrix; uniform float nearOn;
+        #endif
         uniform sampler2D leaves; uniform float near, fade; uniform vec3 away, cameraFrom;
         varying vec3 vAt; varying vec3 vN; varying vec2 vUv; varying vec3 vInfo; varying float vTint; varying float vFar; varying float vClear;
         ${TREE_COLOR}
@@ -299,7 +304,22 @@ export class Trees {
             vec3 to = normalize(cameraPosition - vAt);
           #endif
           vec3 n = normalize(vN);
-          color = vInfo.x > 0.5 ? leafLight(n, vInfo.y, leaf.r, vInfo.z, to) : barkLight(n, vInfo.y);
+          float sun = 1.0;
+          #ifndef PHOTO
+            sun = cloudAt(vAt.xz);
+            // leaves shade the leaves behind them. looked up a step toward the sun, so a leaf never shades itself
+            if (fade > 0.5 && nearOn > 0.5) {
+              vec3 s = (nearMatrix * vec4(vAt + sunDir * 0.35, 1.0)).xyz;
+              vec2 off = abs(s.xy - 0.5) * 2.0;
+              float inside = 1.0 - smoothstep(0.75, 0.98, max(off.x, off.y));
+              if (inside > 0.0) {
+                float t = 1.5 / 2048.0, z = s.z - 0.0008;
+                float open = (texture(nearShadow, vec3(s.xy + t * vec2(-0.6, -1.0), z)) + texture(nearShadow, vec3(s.xy + t * vec2(1.0, -0.4), z)) + texture(nearShadow, vec3(s.xy + t * vec2(-0.2, 1.1), z))) / 3.0;
+                sun *= mix(1.0, 0.42 + 0.92 * open, inside);
+              }
+            }
+          #endif
+          color = vInfo.x > 0.5 ? leafLight(n, vInfo.y, leaf.r, vInfo.z, to, sun) * mix(vec3(0.86, 0.98, 1.0), vec3(1.20, 1.03, 0.80), leaf.g) : barkLight(n, vInfo.y, sun);
           #ifdef PHOTO
             gl_FragColor = vec4(sqrt(color), alpha);
           #else
@@ -321,7 +341,8 @@ export class Trees {
       uniforms: { ...shared, atlas: { value: this.atlas.texture }, near: { value: 60 } },
       vertexShader: /* glsl */ `
         attribute vec4 spot; attribute vec3 look;
-        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow;
+        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud;
+        ${LIGHT_GLSL}
         const float SIDES = ${SIDES}.0;
         vec2 frame(float side, float tilt, vec2 uv) {
           // six shapes sit side by side in two columns of three, each one 8 photos wide and 3 tall
@@ -350,12 +371,13 @@ export class Trees {
           vAt = mid + (right * position.x * wide + up * position.y) * ${REACH} * spot.w;
           vTint = look.y;
           vLow = position.y;
+          vCloud = mix(0.25, 1.0, cloudAt(spot.xz));
           gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         #include <common>
         uniform sampler2D atlas; uniform float near;
-        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow;
+        varying vec4 vUvA; varying vec4 vUvB; varying vec2 vMix; varying vec3 vAt; varying float vTint; varying float vFar; varying float vLow; varying float vCloud;
         ${LIGHT_GLSL}
         ${HASH_GLSL}
         void main() {
@@ -374,7 +396,7 @@ export class Trees {
           if (1.0 - smoothstep(near * 0.98, near, vFar) > hash12(gl_FragCoord.xy)) discard;
           // the empty part of the photo is black, dividing by alpha takes that back out of the edges
           c.rgb /= max(c.a, 0.2);
-          vec3 color = c.rgb * c.rgb * mix(vec3(0.80, 0.86, 0.80), vec3(1.22, 1.12, 0.95), vTint);
+          vec3 color = c.rgb * c.rgb * mix(vec3(0.80, 0.86, 0.80), vec3(1.22, 1.12, 0.95), vTint) * vCloud;
           gl_FragColor = vec4(addHaze(color, vAt), alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

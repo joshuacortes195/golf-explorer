@@ -57,7 +57,7 @@
  {
   "id": "goose-creek",
   "name": "Goose Creek Golf Club",
-  "place": "Jurupa Valley, California",
+  "place": "Mira Loma, California",
   "match": "Goose Creek",
   "bbox": [33.9573, -117.5374, 33.9691, -117.5232],
   "dataset": "USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019"

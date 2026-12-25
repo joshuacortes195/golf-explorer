@@ -19,6 +19,11 @@ export const shared = {
   hazeSun: { value: new THREE.Color(1, 0.86, 0.68) },
   hazeAmount: { value: 0.00015 },
   time: { value: 0 },
+  // clouds drifting by, seen as soft shadows on the ground. the same noise as below under its own name
+  cloudMap: { value: blank as THREE.Texture },
+  cloudTime: { value: 0 },
+  // close up blades for mown grass
+  bladeMap: { value: blank as THREE.Texture },
   // where the real camera is, the shadow pass draws from somewhere else
   eyeAt: { value: new THREE.Vector3() },
   // the ball while playing, trees between it and the camera get left out. w is 1 when that's on
@@ -104,10 +109,18 @@ uniform vec3 hazeFar;
 uniform vec3 hazeSun;
 uniform float hazeAmount;
 uniform vec2 mist;
+uniform sampler2D cloudMap;
+uniform float cloudTime;
 #ifndef HALF_SIZE
 #define HALF_SIZE
 uniform vec2 halfSize;
 #endif
+// how much sun gets past the clouds at a spot, 1 is all of it
+float cloudAt(vec2 p) {
+  vec2 q = p + cloudTime * vec2(5.0, 2.6);
+  float n = textureLod(cloudMap, q / 2700.0, 0.0).b * 0.62 + textureLod(cloudMap, q / 760.0 + 0.37, 0.0).b * 0.38;
+  return 1.0 - 0.46 * smoothstep(0.50, 0.63, n);
+}
 // soft light from the sky above and the grass below
 vec3 ambientAt(vec3 n) { return mix(bounceColor, skyColor, 0.5 + 0.5 * n.y); }
 // far things melt into the color of the sky behind them, warmer toward the sun
@@ -177,6 +190,40 @@ export function noiseTexture(): THREE.DataTexture {
   tex.generateMipmaps = true;
   tex.anisotropy = 2;
   tex.needsUpdate = true;
+  return tex;
+}
+
+// thousands of tiny grass blades lying every which way, painted once. it tiles, so blades that hang over an edge get painted on
+// the other side too
+export function bladeTexture(): THREE.CanvasTexture {
+  const N = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = N;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = 'rgb(58,58,58)';
+  g.fillRect(0, 0, N, N);
+  g.lineCap = 'round';
+  let s = 7;
+  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const count = 7000;
+  for (let i = 0; i < count; i++) {
+    const x = rand() * N, y = rand() * N, a = rand() * 6.283, long = 9 + 15 * rand(), bend = (rand() - 0.5) * 8;
+    // later ones lie on top and catch more light
+    const l = Math.round(60 + 125 * (i / count) + 50 * rand());
+    g.strokeStyle = `rgb(${l},${l},${l})`;
+    g.lineWidth = 1.6 + 1.5 * rand();
+    const dx = Math.cos(a) * long, dy = Math.sin(a) * long;
+    for (const ox of x < 26 ? [0, N] : x > N - 26 ? [0, -N] : [0]) for (const oy of y < 26 ? [0, N] : y > N - 26 ? [0, -N] : [0]) {
+      g.beginPath();
+      g.moveTo(x + ox, y + oy);
+      g.quadraticCurveTo(x + ox + dx / 2 - dy / long * bend, y + oy + dy / 2 + dx / long * bend, x + ox + dx, y + oy + dy);
+      g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 8;
   return tex;
 }
 
