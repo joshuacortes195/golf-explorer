@@ -39,6 +39,10 @@ Two things to know:
 - Blender saves your home folder path inside every file. `build.py` strips that out, a save by hand puts it back. Run `check.py` before sharing one.
 - The scripts store the smooth shading with the mesh. If shading looks odd after you move points around, go to the green triangle tab > Geometry Data > Clear Custom Split Normals Data.
 
+## the workshop's extra shapes
+
+The five models that start with `shop` are for the club builder on the website: a big stretched out driver, a small tall one, a thin blade, a chunky iron, and an iron on a graphite shaft. They show what a type of club looks like. They aren't copies of any real one, and their sizes are set by eye.
+
 ## changing a club
 
 Open `golf/specs.py` and change the number. Loft and lie are in degrees, length is in inches, the rest is millimetres. For a stronger 7 iron, find the `iron7` line and set `loft=28`.

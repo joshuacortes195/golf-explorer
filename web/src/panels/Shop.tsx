@@ -3,10 +3,11 @@ import type { Game } from '../game/game.ts';
 import { headsOf, loadBag, MOST, partsOf, saveBag, shaftsOf, specsOf, startBuild, type Build } from '../shop/build.ts';
 import { GRIP_COLORS, GRIPS, KINDS, type Kind } from '../shop/catalog.ts';
 import { GlidePill } from '../ui/index.ts';
+import { BLANK, Fit, type Form } from './Fit.tsx';
 import { Icon } from './icons.tsx';
 
-type Part = 'head' | 'shaft' | 'grip' | 'bag';
-const PARTS: { id: Part; name: string }[] = [{ id: 'head', name: 'Head' }, { id: 'shaft', name: 'Shaft' }, { id: 'grip', name: 'Grip' }, { id: 'bag', name: 'My bag' }];
+type Part = 'head' | 'shaft' | 'grip' | 'bag' | 'fit';
+const PARTS: { id: Part; name: string }[] = [{ id: 'head', name: 'Head' }, { id: 'shaft', name: 'Shaft' }, { id: 'grip', name: 'Grip' }, { id: 'bag', name: 'My bag' }, { id: 'fit', name: 'Fitting' }];
 const grams = (g: number) => `${Math.round(g * 10) / 10} g`;
 const inches = (v: number) => `${Math.round(v * 1000) / 1000} in`;
 const signed = (v: number, unit: string) => (v === 0 ? 'Standard' : `${v > 0 ? '+' : ''}${v}${unit}`);
@@ -17,6 +18,8 @@ export function Shop({ game }: { game: Game }) {
   const [build, setBuild] = useState<Build>(() => startBuild('driver'));
   const [bag, setBag] = useState(loadBag);
   const [said, setSaid] = useState('');
+  // the fitting's numbers live here, so they're still there after a look at a club
+  const [form, setForm] = useState<Form>(BLANK);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const card = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -99,10 +102,10 @@ export function Shop({ game }: { game: Game }) {
       />
       <button ref={close} type="button" className="button icon bag-close" aria-label="Close the workshop" onClick={() => game.closeBag()}><Icon name="close" /></button>
       <div className="shop-kinds" role="group" aria-label="Kind of club">
-        {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={k.id === kind} onClick={() => { if (k.id !== kind) setBuild(startBuild(k.id, undefined, build)); if (part === 'bag') setPart('head'); }}>{k.name}</button>)}
+        {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={k.id === kind} onClick={() => { if (k.id !== kind) setBuild(startBuild(k.id, undefined, build)); if (part === 'bag' || part === 'fit') setPart('head'); }}>{k.name}</button>)}
       </div>
-      <div className="shop-card" ref={card}>
-        <h2>{s.name}</h2>
+      <div className={part === 'fit' ? 'shop-card fitting' : 'shop-card'} ref={card}>
+        <h2>{part === 'fit' ? 'Get fitted' : s.name}</h2>
         <p className="shop-line">{s.shaft.brand} {s.shaft.name}, {s.flex.name}. {s.grip.brand} {s.grip.name}, {s.size.name.toLowerCase()}.</p>
         <dl className="bag-facts">
           <div><dt>Loft</dt><dd>{s.option.loft}°</dd></div>
@@ -116,15 +119,16 @@ export function Shop({ game }: { game: Game }) {
           <GlidePill hostRef={tabs} activeKey={part} />
           {PARTS.map((p) => <button key={p.id} type="button" aria-pressed={part === p.id} data-press="off" onClick={() => setPart(p.id)}>{p.name}{p.id === 'bag' && bag.length > 0 ? ` ${bag.length}` : ''}</button>)}
         </div>
-        <div className="shelf" key={`${part} ${kind}`}>
+        <div className="shelf" key={part === 'fit' ? part : `${part} ${kind}`}>
           {part === 'head' && <Heads kind={kind} build={build} change={change} set={setBuild} />}
           {part === 'shaft' && <Shafts kind={kind} build={build} change={change} />}
           {part === 'grip' && <Grips build={build} change={change} />}
+          {part === 'fit' && <Fit form={form} setForm={setForm} full={bag.length > 0} open={(b) => { setBuild(b); setPart('head'); }} fill={(list) => { keep(list.slice(0, MOST)); setPart('bag'); setSaid('They\'re in your bag'); }} />}
           {part === 'bag' && <MyBag bag={bag} open={(b) => { setBuild(b); setPart('head'); }} remove={(i) => keep(bag.filter((_, k) => k !== i))} />}
         </div>
         <div className="row between shop-foot">
           <span className="shop-said" role="status">{said}</span>
-          <button type="button" className="button solid" onClick={add}>Add to my bag</button>
+          {part !== 'fit' && <button type="button" className="button solid" onClick={add}>Add to my bag</button>}
         </div>
       </div>
     </section>
@@ -132,7 +136,7 @@ export function Shop({ game }: { game: Game }) {
 }
 
 // a row of small choices, like lofts or flexes
-function Choices({ name, list, at, pick }: { name: string; list: readonly string[]; at: number; pick: (i: number) => void }) {
+export function Choices({ name, list, at, pick }: { name: string; list: readonly string[]; at: number; pick: (i: number) => void }) {
   return (
     <div className="choices" role="group" aria-label={name}>
       <span>{name}</span>
@@ -152,7 +156,8 @@ function Item({ brand, name, about, on, pick, dot }: { brand: string; name: stri
 }
 
 type Shelf = { build: Build; change: (next: Partial<Build>) => void };
-const LONGER = [-1, -0.5, 0, 0.5, 1], UPRIGHT = [-2, -1, 0, 1, 2];
+// the whole range on ping's fitting chart, so a fitting always has a button to land on
+const LONGER = [-1.5, -1, -0.5, 0, 0.5, 1, 1.5], UPRIGHT = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
 
 function Heads({ kind, build, change, set }: Shelf & { kind: Kind; set: (b: Build) => void }) {
   const { head, option } = partsOf(build);

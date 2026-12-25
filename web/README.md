@@ -2,7 +2,7 @@
 
 ![The 4th at Torrey Pines South from the air, with the green on top of the cliffs and the beach below](public/preview.jpg)
 
-Fly over real golf courses in 3D, built from public laser scans of the ground, then stand on the tee and play them. Los Verdes, Rancho Park and Torrey Pines South are in it, with hills and trees where the scan found them and a ball that flies on published wind tunnel and test range numbers.
+A guide to real golf courses in 3D, built from public laser scans of the ground: how far it is to the green and every bunker, and which way each green falls. You can fly the holes, play them, and build your own clubs. Seven courses are in it, from Pebble Beach and Torrey Pines South to Goose Creek, with hills and trees where the scan found them and a ball that flies on published wind tunnel and test range numbers.
 
 ```
 npm install
@@ -17,18 +17,33 @@ It's Vite, React, TypeScript and three.js. No backend, no keys, no accounts, and
 
 ## Links
 
-The address follows along, so copying it (or the share button) opens the same place again. `course` is the folder name, `hole` counts from 1, `view` is `fly`, `look` or `play`. A paused flyover adds `at`, from 0 to 1, and looking around adds `eye`: the spot (x and z in metres), turn, tilt and distance. Playing always starts from the tee.
+The address follows along, so copying it (or the share button) opens the same place again. `course` is the folder name, `hole` counts from 1, `view` is `look` (distances), `green`, `fly` or `play`. A paused flyover adds `at`, from 0 to 1, and looking around adds `eye`: the spot (x and z in metres), turn, tilt and distance. Playing always starts from the tee.
 
 `?course=practice` opens a made up three hole course that gets built in the browser in the same format as the real ones. It's also what you get when there are no course files.
 
 ## Where things are
 
 - `src/physics/` the ball: flight, bounce, roll, clubs, aiming. Plain TypeScript with no drawing code
-- `src/course/` loads the course files and turns them into ground you can ask for a height, slope or surface
+- `src/course/` loads the course files and turns them into ground you can ask for a height, slope or surface. `guide.ts` works out the distances and reads the greens
+- `src/shop/` the workshop: the real heads, shafts and grips with their numbers, and the clubs people build
 - `src/render/` the picture: ground, trees, grass, sky, water, cameras, quality levels
 - `src/game/` the rules, the score, the controls
 - `src/panels/` the interface, with the bag, where you can look at each club up close (press C)
 - `public/courses/`, `public/models/` the data and the modeled clubs
+
+## The guide
+
+**Distances** are straight lines on the map, from the tee or from wherever you tap. Front and back are where the line through the middle of the green crosses its edge. Bunkers and water come from the painted surface grid: every patch near the hole gets found, and the two numbers are its closest and farthest edge from where you stand, so what it takes to reach it and to clear it. A patch that's clearly closer to another hole is left out. "Plays about" adds a yard for every yard of climb and takes one off for a drop, the rule of thumb golfers use. It leaves out wind and temperature.
+
+**Greens** are colored by slope, measured across two metres so one bad laser point can't make a slope up. White lines are 10 cm of height apart and the arrows point the way a ball rolls. The words on the card, like "back to front", come from laying one flat plane through the whole green as you come in. A green that was rebuilt after the scan won't match, so the card says which year it was measured, and four at Pebble Beach that I know were redone say they're out of date.
+
+## The workshop
+
+Every number is one a maker or a shop publishes, with a link to the page it came from in `src/shop/catalog.ts`. When a page didn't say something it's left out: most makers don't list what a head weighs, so the full weight only shows for the ones that do. The 3D heads are my own shapes for that type of club, not copies of the real ones, and the shaft colors are my guess from the name. The bag is saved in your browser and nowhere else. Brand names belong to their owners, and none of them have anything to do with this site.
+
+**Fitting** takes your measurements and launch monitor numbers and picks a whole bag from those shelves, with the reason for each pick. Type the numbers in, or give it the PDF from a launch monitor. The PDF is read in your browser and never sent anywhere. The reader (`src/shop/sheet.ts`) looks for the names of the numbers and takes whatever lines up with them. I've checked it on one real TrackMan sheet. A scanned page has no text to read, so that one has to be typed.
+
+Four charts in there are other people's, linked on the results: iron length and lie from PING's color code chart (I measured its lines off the picture), launch and spin from True Spec Golf, flex from Fairway Jockey and grip size from Golf Pride. Shaft weights, wedge steps and which type of head goes with which numbers are my own rules of thumb. The two carry distances come from the same ball flight as the course. If you only know an iron's speed, the driver's is worked out from TrackMan's tour averages. It's a starting point for a real fitter, and it only knows the clubs that are in here.
 
 ## The physics
 

@@ -2,11 +2,11 @@
 
 ![The 4th at Torrey Pines South from the air, with the green on top of the cliffs and the beach below](web/public/preview.jpg)
 
-Fly over real golf courses in 3D, then stand on the tee and play them. The ground and trees come from public laser scans, the clubs are my own Blender models, and the ball flies on published wind tunnel and test range numbers.
+A 3D guide to real golf courses. See how far it is to the front, middle and back of the green from anywhere, what it takes to clear each bunker, and which way every green falls. The ground comes from public laser scans. You can also fly the holes, play them, put your own clubs together from real heads, shafts and grips, or give it your launch monitor numbers and get a bag picked for you.
 
-**Play it: <https://joshuacortes195.github.io/golf-explorer/>**
+**Open it: <https://joshuacortes195.github.io/golf-explorer/>**
 
-Los Verdes, Rancho Park and Torrey Pines South are in it. It runs in the browser with no account and no backend.
+Pebble Beach, Torrey Pines South, Chambers Bay, Los Verdes, Rancho Park, Oak Quarry and Goose Creek are in it. It runs in the browser with no account and no backend.
 
 ## What's in here
 
@@ -39,4 +39,4 @@ The finished courses and models are already in the repo, so you only need Python
 - Holes and surfaces: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License. The course files built from it are under the same license
 - Sea level: NOAA tide gauges
 
-This is a personal project. It isn't connected to the golf courses.
+This is a personal project. It isn't connected to the golf courses or to any of the club makers named in the workshop.

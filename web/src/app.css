@@ -283,6 +283,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .tag.water { background: #2f6f8c; }
 .tag.slope { background: #17281f; }
 /* the green's card */
+.yardages .warn { font-size: 14px; color: #9c2f16; }
 .tilt { font: 400 21px/1.2 var(--serif); }
 .green-facts > div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .green-facts dt { color: var(--muted); }
@@ -327,6 +328,37 @@ a { color: inherit; text-underline-offset: 3px; }
 .swatch i { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(243, 239, 226, 0.45); }
 .shop .shop-note { font-size: 13px; color: #a9b8ad; }
 .shop-foot { flex: none; }
+
+/* the fitting: boxes to type in, then the clubs it picked. it gets the whole card, so the club's own numbers step aside */
+.fitting > .shop-line, .fitting > .bag-facts { display: none; }
+.fit, .fit fieldset { display: flex; flex-direction: column; gap: 14px; }
+.fit fieldset { border: 0; border-top: 1px solid rgba(243, 239, 226, 0.18); padding: 14px 0 0; margin: 0; min-width: 0; }
+.fit legend { float: left; padding: 0; font-weight: 560; font-size: 17px; }
+.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.num label { display: block; font-size: 13px; color: #a9b8ad; margin-bottom: 4px; }
+.num span { display: flex; align-items: center; border: 1px solid rgba(243, 239, 226, 0.24); border-radius: 10px; padding-right: 12px; }
+.num span:focus-within { outline: 2px solid #f3efe2; outline-offset: 1px; }
+/* 16px, anything smaller makes an iphone zoom in */
+.num input { flex: 1; width: 100%; min-width: 0; height: 44px; padding: 0 4px 0 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 16px; outline: none; }
+.num i { font-style: normal; font-size: 13px; color: #a9b8ad; }
+.num span:has([aria-invalid='true']) { border-color: #f0a58a; }
+.num small { display: block; margin-top: 3px; font-size: 12px; color: #f0a58a; }
+.drop { position: relative; text-align: center; justify-content: center; }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; font-size: 0; }
+.drop:focus-within { outline: 2px solid #f3efe2; outline-offset: 2px; }
+.fit-said { font-size: 14px; color: #e6e2d3; }
+.fit-said:empty { display: none; }
+.shelf .found { gap: 8px; }
+.found li { display: flex; align-items: center; gap: 6px; }
+.found span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.found small { display: block; font-size: 13px; color: #a9b8ad; }
+.fit-pick, .fit-drive { border-top: 1px solid rgba(243, 239, 226, 0.18); padding-top: 14px; display: grid; gap: 9px; }
+.fit-pick h3 { font-size: 13px; font-weight: 400; color: #a9b8ad; }
+.fit-pick p strong { font-size: 18px; font-weight: 560; }
+.fit-clubs { display: flex; flex-wrap: wrap; gap: 5px; }
+.fit-clubs .button { min-width: 44px; padding: 0 11px; }
+.shelf .fit-pick ul, .shelf .lacks { display: grid; gap: 4px; padding-left: 16px; list-style: disc; font-size: 14px; color: #c9d2c6; }
+.shelf .lacks { font-size: 13px; margin-top: 4px; }
 .shop-said { font-size: 14px; color: #c9d2c6; }
 @media (max-width: 700px) {
   .shop-kinds { right: 62px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
@@ -334,6 +366,8 @@ a { color: inherit; text-underline-offset: 3px; }
   /* its own dark ground, so the shaft never runs behind the words */
   .shop-card { left: 0; right: 0; top: 40dvh; bottom: 0; width: auto; gap: 9px; padding: 14px 16px var(--bottom); background: #0b1510; border-top: 1px solid rgba(243, 239, 226, 0.14); border-radius: 18px 18px 0 0; }
   .shop h2 { font-size: 27px; }
+  /* a form needs the room more than the club does */
+  .shop-card.fitting { top: 24dvh; }
   .shop-line { font-size: 13px; margin-top: -4px; }
   .shop .bag-facts dd { font-size: 15px; } .shop .bag-facts { gap: 4px 12px; }
 }

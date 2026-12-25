@@ -52,7 +52,7 @@ describe('putting a club together', () => {
     expect(readBuild({ head: 'nope' })).toBe(null);
     expect(readBuild(null)).toBe(null);
     const odd = readBuild({ head: 'ping-g440-max', option: 99, shaft: 'dg', flex: -4, grip: 7, longer: 1e9 })!;
-    expect(odd.longer).toBe(1);
+    expect(odd.longer).toBe(1.5);
     // a driver never ends up on an iron's shaft
     expect(partsOf(odd).shaft.kinds).toContain('driver');
   });

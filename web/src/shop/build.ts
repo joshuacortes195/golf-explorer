@@ -56,7 +56,7 @@ export function readBuild(v: unknown): Build | null {
   const grip = GRIPS.find((g) => g.id === o.grip) ?? GRIPS[0];
   return {
     head: head.id, option: Math.round(n('option', 0, head.options.length - 1)), shaft: shaft.id, flex: Math.round(n('flex', 0, shaft.flexes.length - 1)),
-    grip: grip.id, size: Math.round(n('size', 0, grip.sizes.length - 1)), color: Math.round(n('color', 0, GRIP_COLORS.length - 1)), longer: n('longer', -1, 1), upright: n('upright', -2, 2),
+    grip: grip.id, size: Math.round(n('size', 0, grip.sizes.length - 1)), color: Math.round(n('color', 0, GRIP_COLORS.length - 1)), longer: n('longer', -1.5, 1.5), upright: n('upright', -4, 5),
   };
 }
 
