@@ -6,7 +6,8 @@ import struct
 import fast_simplification
 import numpy as np
 from PIL import Image
-from scipy import ndimage
+from scipy import ndimage, sparse
+from scipy.sparse.csgraph import connected_components
 from skimage import measure
 
 AXES = [(1, 2), (0, 2), (0, 1)]
@@ -65,6 +66,37 @@ def charts(v, f, n, front):
     return score.argmax(axis=1)
 
 
+def islands(f, side, corners):
+    # two layers can face the same way, like a wall behind a slot, and then they'd land on the same spot of the picture.
+    # so every connected patch of a side gets its own box. crumbs join the side their neighbours are on first
+    def split():
+        ids = np.zeros(len(f), int)
+        base = 0
+        for s in range(6):
+            mine = np.flatnonzero(side == s)
+            if not len(mine):
+                continue
+            t = f[mine]
+            link = sparse.coo_matrix((np.ones(len(t) * 2), (np.concatenate([t[:, 0], t[:, 0]]), np.concatenate([t[:, 1], t[:, 2]]))), shape=(corners, corners))
+            _, label = connected_components(link, directed=False)
+            _, name = np.unique(label[t[:, 0]], return_inverse=True)
+            ids[mine] = name + base
+            base += name.max() + 1
+        return ids
+    for _ in range(6):
+        ids = split()
+        small = np.bincount(ids)[ids] < 24
+        if not small.any():
+            break
+        votes = np.zeros((corners, 6))
+        for k in range(3):
+            np.add.at(votes, (f[~small][:, k], side[~small]), 1)
+        near = votes[f[small]].sum(axis=1)
+        side[small] = np.where(near.max(axis=1) > 0, near.argmax(axis=1), side[small])
+    ids = split()
+    return ids, [int(side[np.argmax(ids == i)]) for i in range(ids.max() + 1)]
+
+
 def pack(boxes, size, gap):
     # shelves: tall ones first, the biggest scale that still fits
     order = sorted(range(len(boxes)), key=lambda i: -boxes[i][1])
@@ -98,20 +130,20 @@ def bake(block, field, look, count=26000, size=2048, front=(1, 1, 1), weights=No
     n, l = slopes(v)
     n = n / np.maximum(l, 1e-6)
     side = charts(v, f, n, np.asarray(front, float))
-    used = [s for s in range(6) if (side == s).any()]
+    patch, used = islands(f, side, len(v))
     boxes, lows = [], []
-    for s in used:
-        at = v[f[side == s].ravel()][:, AXES[s % 3]]
+    for i, s in enumerate(used):
+        at = v[f[patch == i].ravel()][:, AXES[s % 3]]
         lows.append(at.min(axis=0))
         boxes.append(at.max(axis=0) - at.min(axis=0))
     big = [weights.get(s, 1) if weights else 1 for s in used]
     k, spots = pack([b * g for b, g in zip(boxes, big)], size, 5)
     pos, nor, tan, uv, tri = [], [], [], [], []
     where, facing, across, upward = (np.zeros((size, size, 3), np.float32) for _ in range(4))
-    whose = np.full((size, size), -1, np.int8)
+    whose = np.full((size, size), -1, np.int32)
     base = 0
     for i, s in enumerate(used):
-        mine = f[side == s]
+        mine = f[patch == i]
         ids, back = np.unique(mine, return_inverse=True)
         back = back.reshape(-1, 3)
         ax = AXES[s % 3]
@@ -127,7 +159,7 @@ def bake(block, field, look, count=26000, size=2048, front=(1, 1, 1), weights=No
         # one hand for the whole side, it only depends on which way that side faces
         hand[:] = 1.0 if hand.mean() >= 0 else -1.0
         tan.append(np.column_stack([T, hand]))
-        raster(t, back, whose, s, [(where, v[ids]), (facing, N), (across, T), (upward, B * hand[:, None])])
+        raster(t, back, whose, i, [(where, v[ids]), (facing, N), (across, T), (upward, B * hand[:, None])])
     pos, nor, tan, uv, tri = (np.vstack(a) for a in (pos, nor, tan, uv, tri))
     on = whose >= 0
     p = slopes.settle(where[on], field)
@@ -135,7 +167,7 @@ def bake(block, field, look, count=26000, size=2048, front=(1, 1, 1), weights=No
     true = true / np.maximum(l, 1e-6)
     unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-6)
     low, ta, tb = unit(facing[on]), unit(across[on]), unit(upward[on])
-    paint = look(p, true, whose[on])
+    paint = look(p, true, np.array(used)[whose[on]])
     dark = shade(block, field, p, true)
 
     # engraving and grain tilt the surface: the slope of the height picture along the chart's two directions
@@ -147,11 +179,15 @@ def bake(block, field, look, count=26000, size=2048, front=(1, 1, 1), weights=No
     ga, gb = np.gradient(high)
     ga, gb = ga[on], gb[on]
     for i, s in enumerate(used):
-        me = whose[on] == s
+        me = whose[on] == i
+        if not me.any():
+            continue
         scale = k * big[i]
         a, b = np.eye(3)[AXES[s % 3][0]], np.eye(3)[AXES[s % 3][1]]
         T3 = true[me]
-        want = T3 - ga[me][:, None] * scale * (a - T3 * (T3 @ a)[:, None]) - gb[me][:, None] * scale * (b - T3 * (T3 @ b)[:, None])
+        # a picture seen nearly edge on squeezes its bumps together, so they fade out there
+        calm = np.clip((np.abs(T3[:, s % 3]) - 0.45) / 0.3, 0, 1)[:, None]
+        want = T3 - calm * ga[me][:, None] * scale * (a - T3 * (T3 @ a)[:, None]) - calm * gb[me][:, None] * scale * (b - T3 * (T3 @ b)[:, None])
         m = np.stack([ta[me], tb[me], low[me]], axis=2)
         got = np.linalg.solve(m + np.eye(3) * 1e-7, want[..., None])[..., 0]
         normal[me] = got / np.maximum(np.linalg.norm(got, axis=1, keepdims=True), 1e-9)
@@ -170,7 +206,7 @@ def bake(block, field, look, count=26000, size=2048, front=(1, 1, 1), weights=No
     }
     if paint["coat"].max() > 0:
         pictures["coat"] = np.repeat(spread(paint["coat"]), 3, axis=2)[::2, ::2]
-    print(f"{len(tri)} triangles, {k:.1f} dots a mm")
+    print(f"{len(tri)} triangles, {len(used)} patches, {k:.1f} dots a mm")
     return {"pos": pos, "nor": nor, "tan": tan, "uv": uv, "tri": tri, "pictures": pictures}
 
 
