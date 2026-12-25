@@ -390,7 +390,92 @@ def p770(out):
     k.finish("p770", field, look, out)
 
 
-HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770}
+def rtz2(out):
+    k = Iron(blade=74, heel=32, toe=67, sole=22.5, top=3.6, loft=56, lie=64, offset=0.8, bounce=10, camber=1.6, wedge=True, step=0.36)
+    e, t = k.heel_x, k.tip
+
+    # one smooth back with a soft swell that runs up toward the toe
+    def back(x, y):
+        s0 = 27.0 + 0.10 * (x - e) + 0.0075 * np.clip(x - e - 36, 0, None) ** 2
+        blade = 5.4 - 0.030 * (y - 20)
+        thick = 15.5 - 0.26 * (y - 8)
+        thick = blade + np.maximum(thick - blade, 0) * ramp(s0 + 9, s0 - 5, y)
+        return thick - 3.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_front=1.5, round_back=2.4, melt=15.0)
+    art = lambda: Art((e - 5, 0), (t + 5, 68), 26)
+    name = art().words("Cleveland", (e + 47, 17.5), 3.7, "Brush Script.ttf", turn=183, wide=1.15, outline=0.03)
+    model = art().words("RTZ", (e + 17.5, 25.5), 2.9, "Futura.ttc", turn=192, wide=1.45, index=2, slant=0.1).words("2", (e + 11.6, 23.0), 1.7, "Futura.ttc", turn=192, wide=1.3, index=2, slant=0.1)
+    under = Art((e, -2), (t, 36), 26).words("56", (t - 13, 10.0), 4.0, "Futura.ttc", turn=180, wide=1.2).words("MID", (t - 13.5, 15.4), 2.2, "Futura.ttc", turn=180, slant=0.15).words("10", (t - 13.5, 19.6), 2.6, "Futura.ttc", turn=180)
+    N, M, U = (a.sheet(0.02) for a in (name, model, under))
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, grooves=17, low=5.6, pitch=3.15, sand=(e + 4, e + 56), rough=0.36, color=STEEL * 0.98)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        # round milling left on the toe of the face
+        toe = (n[:, 2] < -0.95) & (z < 0.6) & (x > e + 57.5)
+        paint["height"] += 0.006 * np.sin(np.hypot(x - e - 20, y - 20) * 2 * np.pi / 0.8) * toe
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, model.read(M, x, y) * rear, INK)
+        k.engrave(paint, under.read(U, x, z) * (n[:, 1] < -0.35), INK)
+        return paint
+    k.finish("rtz2", field, look, out)
+
+
+def quantum_iron(out):
+    k = Iron(blade=80, heel=28, toe=57, sole=21.5, top=6.2, loft=29, lie=62.25, offset=3.71)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # a deep cavity with a dark step at the bottom, and a silver plate on its floor
+    pocket = s.outline(rounded([(t - 5.6, 21), (t - 6.0, 44), (t - 14, 49.6), (e + 30, 34.0), (e + 10, 26.8), (e + 9, 22.4), (e + 22, 17.0), (e + 38, 13.6), (t - 22, 14.8)], [4, 7, 7, 10, 3, 4, 8, 6, 6]))
+    plate = s.outline(rounded([(t - 8.0, 26.0), (t - 8.4, 43.4), (t - 14.8, 47.2), (e + 30, 31.8), (e + 14.5, 26.0), (e + 22, 22.8), (e + 41, 20.2), (t - 26, 25.0)], [2, 5, 5, 8, 2, 2, 3, 3]))
+    gem = s.outline(rounded([(e + 18.5, 25.9), (e + 25, 23.6), (e + 41, 22.5), (e + 46.5, 26.6), (e + 42.5, 32.6), (e + 32, 30.6)], 0.9))
+
+    def back(x, y):
+        thick = 16.0 - 0.21 * (y - 8) - 4.5 * ramp(e + 22, e - 8, x)
+        into = s.read(pocket, x, y)
+        floor = 5.2 - 0.02 * (y - 20)
+        thick = thick + (floor - thick) * ramp(0.0, -3.0, into)
+        thick = thick + 1.0 * ramp(0.3, -0.5, s.read(plate, x, y))
+        return thick + 0.6 * ramp(0.2, -0.4, s.read(gem, x, y))
+    field, _ = k.carve(back, round_back=1.9)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("QUANTUM", (e + 33.2, 25.6), 1.75, "Futura.ttc", turn=186, wide=1.35, index=2, track=0.05)
+    small = art().words("MAX", (e + 34.4, 28.5), 1.3, "Futura.ttc", turn=186, wide=1.35, index=2)
+    dash = art().line([(e + 28.4, 28.0), (e + 30.8, 28.2)], 0.5).line([(e + 38.0, 28.8), (e + 40.4, 29.0)], 0.5)
+    brand = art().words("Callaway", (t - 20.0, 33.2), 3.5, "Futura.ttc", turn=190, index=2)
+    N, M, R, B = (a.sheet(0.02) for a in (name, small, dash, brand))
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        # polished chrome everywhere but the face and the cavity
+        paint, d = k.steel(p, n, side, rough=0.13)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.25
+        inside = np.clip((-s.read(pocket, x, y) - 0.5) / 0.2, 0, 1) * rear * (z > 2)
+        low = inside * np.clip(-s.read(plate, x, y) * -1 / 0.2, 0, 1)
+        dark = low * ramp(35, 29, y - 0.13 * (x - e - 30))
+        paint["color"] += (np.array([0.045, 0.047, 0.052]) - paint["color"]) * dark[:, None]
+        paint["rough"] += (0.34 - paint["rough"]) * dark
+        paint["metal"] += (0.6 - paint["metal"]) * dark
+        b = fill(s, plate, x, y) * inside
+        paint["rough"] += (0.36 - paint["rough"]) * b
+        paint["height"] += 0.005 * grain.read(x, y, 0.13) * b
+        g = s.read(gem, x, y)
+        rim = np.clip(1 - np.abs(g + 0.2) / 0.35, 0, 1) * b
+        paint["color"] += (np.array([0.03, 0.03, 0.034]) - paint["color"]) * rim[:, None]
+        paint["metal"] += (0.2 - paint["metal"]) * rim
+        paint["rough"] += (0.22 - paint["rough"]) * np.clip((-g - 0.6) / 0.15, 0, 1) * b
+        # the maker's name is only pressed in, no paint
+        k.engrave(paint, brand.read(B, x, y) * b, np.array([0.40, 0.40, 0.40]), depth=0.16, rough=0.3, metal=1)
+        k.engrave(paint, name.read(N, x, y) * b, (0.02, 0.02, 0.023), depth=0.04)
+        k.engrave(paint, small.read(M, x, y) * b, (0.02, 0.02, 0.023), depth=0.04)
+        k.engrave(paint, dash.read(R, x, y) * b, (0.62, 0.014, 0.018), depth=0.04)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        return paint
+    k.finish("quantum-iron", field, look, out)
+
+
+HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770, "rtz2": rtz2, "quantum-iron": quantum_iron}
 
 if __name__ == "__main__":
     import sys

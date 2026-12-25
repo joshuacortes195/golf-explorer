@@ -236,11 +236,12 @@ def raster(t, tri, whose, s, layers):
             layer[i, j] = w @ values[[a, b, c]]
 
 
-def picture(a, quality):
+def picture(a, quality, exact=False):
     # first axis is across and second is up, a picture file wants rows from the top. the page doesn't flip these, so row 0 is v = 0
     im = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8).transpose(1, 0, 2))
     out = io.BytesIO()
-    im.save(out, "WEBP", quality=quality, method=6)
+    # exact keeps every dot as it is. squashed slopes show up as stair steps on gloss paint
+    im.save(out, "WEBP", quality=quality, method=6, lossless=exact)
     return out.getvalue()
 
 
@@ -289,7 +290,8 @@ def save(path, parts, move, extra=None):
             orm = tex(picture(pics["orm"], 82))
             mat["pbrMetallicRoughness"] = {"baseColorTexture": tex(picture(pics["color"], 86)), "metallicRoughnessTexture": orm}
             mat["occlusionTexture"] = orm
-            mat["normalTexture"] = tex(picture(pics["normal"], 96))
+            gloss = pics["orm"][..., 1].min() < 0.1
+            mat["normalTexture"] = tex(picture(pics["normal"], 90 if gloss else 96, exact=bool(gloss)))
             if "coat" in pics:
                 mat["extensions"] = {"KHR_materials_clearcoat": {"clearcoatFactor": 1, "clearcoatRoughnessFactor": 0.05, "clearcoatTexture": tex(picture(pics["coat"], 75))}}
         idx = part["tri"].astype(np.uint16 if len(q) < 65536 else np.uint32)
