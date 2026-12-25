@@ -36,8 +36,8 @@ export function Shop({ game }: { game: Game }) {
 
   // shows the club, and again whenever a part changes
   useEffect(() => {
-    void game.stage.showBuild({ head: s.head.model, steel: s.shaft.steel, shaft: s.shaft.color, band: s.shaft.band, grip: s.color, length: s.length * 0.0254 });
-  }, [game, s.head.model, s.shaft, s.color, s.length]);
+    void game.stage.showBuild({ head: s.head.model, carved: s.head.carved, steel: s.shaft.steel, shaft: s.shaft.color, band: s.shaft.band, grip: s.color, length: s.length * 0.0254 });
+  }, [game, s.head.model, s.head.carved, s.shaft, s.color, s.length]);
 
   // looks at the part being changed
   useEffect(() => { game.stage.viewer?.lookAt(part === 'grip' ? 'grip' : part === 'shaft' ? 'whole' : 'head'); }, [game, part, kind]);
@@ -110,7 +110,7 @@ export function Shop({ game }: { game: Game }) {
         <dl className="bag-facts">
           <div><dt>Loft</dt><dd>{s.option.loft}°</dd></div>
           <div><dt>Lie</dt><dd>{s.lie === null ? s.head.lies ?? 'Not listed' : `${s.lie}°`}</dd></div>
-          <div><dt>Length</dt><dd>{inches(s.length)}</dd></div>
+          <div><dt>Length</dt><dd>{s.head.usual ? 'Not listed' : inches(s.length)}</dd></div>
           {s.option.cc !== undefined && <div><dt>Head size</dt><dd>{s.option.cc} cc</dd></div>}
           {s.option.balance && <div><dt>Swingweight</dt><dd>{s.option.balance}</dd></div>}
           <div><dt>{s.total === null ? 'Shaft + grip' : 'All together'}</dt><dd>{grams(s.total ?? s.shaftAndGrip)}</dd></div>
@@ -173,7 +173,7 @@ function Heads({ kind, build, change, set }: Shelf & { kind: Kind; set: (b: Buil
             set({ ...startBuild(kind, h, build), ...(same >= 0 && { option: same }) });
           }} />
       ))}</ul>
-      <p className="shop-note">Numbers are from <a href={head.from} target="_blank" rel="noreferrer">{head.shop ? 'a shop that sells it' : `${head.brand}'s own page`}</a>. The 3D head is my own model of this type of club, not a copy of the real one{kind === 'iron' ? ', and it always shows the 7 iron' : ''}.</p>
+      <p className="shop-note">Numbers are from <a href={head.from} target="_blank" rel="noreferrer">{head.shop ? 'a shop that sells it' : `${head.brand}'s own page`}</a>. {head.carved ? 'I modeled this head from pictures of the real one' : 'The 3D head is my own model of this type of club, not a copy of the real one'}{kind === 'iron' ? ', and it always shows the 7 iron' : ''}.{head.usual && ' The maker doesn\'t list a length, so it\'s drawn with a usual one.'}</p>
     </>
   );
 }

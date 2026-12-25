@@ -23,6 +23,18 @@ The clubs, ball, tee, flag and hole for the course explorer, modeled in Blender.
 
 The website loads the `.glb` files from `web/public/models/`, plus `models.json`, which lists them.
 
+## the carved heads
+
+The heads in `carve/` aren't built in Blender. Each one is carved out of a block of tiny cubes, where every shape is a distance (negative inside, positive outside), so a hosel melts into a blade with a real fillet. The skin gets thinned to about 26,000 triangles, and the engraving, brushing, carbon weave and soft shading get baked into pictures.
+
+```
+python3 -m venv .venv && .venv/bin/pip install -r carve/requirements.txt
+.venv/bin/python carve/iron.py ../web/public/models/heads
+.venv/bin/python carve/wood.py ../web/public/models/heads
+```
+
+The lettering uses fonts that come with macOS. Names are plain text, no logos.
+
 ## opening a model in Blender
 
 1. Open Blender (it's in the Applications folder inside your home folder).

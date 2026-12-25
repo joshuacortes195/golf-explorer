@@ -32,19 +32,23 @@ describe('the shelves', () => {
 });
 
 describe('putting a club together', () => {
+  const head = (id: string) => HEADS.find((h) => h.id === id);
   it('starts on a 7 iron and adds up what it weighs', () => {
     expect(specsOf(startBuild('iron')).option.name).toBe('7');
-    const d = specsOf(startBuild('driver'));
+    const d = specsOf(startBuild('driver', head('ping-g440-max')));
     expect(d.name).toBe('PING G440 MAX 10.5°');
     expect(d.total).toBeCloseTo(203 + d.flex.grams + 49.5, 6);
+  });
+  it('has a model file for every carved head', () => {
+    for (const h of HEADS) if (h.carved) expect(existsSync(`public/models/heads/${h.carved}.glb`), h.id).toBe(true);
   });
   it('leaves the total out when nobody says what the head weighs', () => {
     const b = startBuild('driver', HEADS.find((h) => h.id === 'callaway-elyte'));
     expect(specsOf(b).total).toBe(null);
   });
   it('bends the lie on irons but not on a driver', () => {
-    expect(specsOf({ ...startBuild('iron'), upright: 2 }).lie).toBe(64);
-    expect(specsOf({ ...startBuild('driver'), upright: 2 }).lie).toBe(58.5);
+    expect(specsOf({ ...startBuild('iron', head('ping-i240')), upright: 2 }).lie).toBe(64);
+    expect(specsOf({ ...startBuild('driver', head('ping-g440-max')), upright: 2 }).lie).toBe(58.5);
   });
   it('reads saved clubs back and survives broken ones', () => {
     const b = { ...startBuild('wedge'), longer: 0.5 };

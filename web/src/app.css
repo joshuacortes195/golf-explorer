@@ -332,6 +332,16 @@ a { color: inherit; text-underline-offset: 3px; }
 .shop .shop-note { font-size: 13px; color: #a9b8ad; }
 .shop-foot { flex: none; }
 
+/* the workshop is a bright room, so its words are dark */
+.shop { color: var(--ink); }
+.shop .shop-line, .shop .shop-said, .shop .shop-note, .shop .item small, .shop .choices > span, .shop .bag-facts dt { color: #54605a; }
+.shop .shop-kinds button, .shop .choices button, .shop .item { border-color: rgba(23, 40, 31, 0.26); }
+.shop .shop-kinds button[aria-pressed='true'], .shop .choices button[aria-pressed='true'] { background: #17281f; color: #f3efe2; }
+.shop .item[aria-pressed='true'] { border-color: #17281f; background: rgba(23, 40, 31, 0.08); }
+.shop .tabs { background: rgba(23, 40, 31, 0.09); --ui-pill: #17281f; }
+.shop .tabs button[aria-pressed='true'] { color: #f3efe2; }
+@media (hover: hover) { .shop .item:hover { background: rgba(23, 40, 31, 0.05); } }
+
 /* the fitting: boxes to type in, then the clubs it picked. it gets the whole card, so the club's own numbers step aside */
 .fitting > .shop-line, .fitting > .bag-facts { display: none; }
 .fit, .fit fieldset { display: flex; flex-direction: column; gap: 14px; }
@@ -367,7 +377,7 @@ a { color: inherit; text-underline-offset: 3px; }
   .shop-kinds { right: 62px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
   .shop-kinds button { padding: 0 8px; font-size: 13px; flex: 1 0 auto; }
   /* its own dark ground, so the shaft never runs behind the words */
-  .shop-card { left: 0; right: 0; top: 40dvh; bottom: 0; width: auto; gap: 9px; padding: 14px 16px var(--bottom); background: #0b1510; border-top: 1px solid rgba(243, 239, 226, 0.14); border-radius: 18px 18px 0 0; }
+  .shop-card { left: 0; right: 0; top: 40dvh; bottom: 0; width: auto; gap: 9px; padding: 14px 16px var(--bottom); background: #f3efe2; border-top: 1px solid rgba(23, 40, 31, 0.14); border-radius: 18px 18px 0 0; }
   .shop h2 { font-size: 27px; }
   /* a form needs the room more than the club does */
   .shop-card.fitting { top: 24dvh; }

@@ -41,7 +41,7 @@ The address follows along, so copying it (or the share button) opens the same pl
 
 ## The workshop
 
-Every number is one a maker or a shop publishes, with a link to the page it came from in `src/shop/catalog.ts`. When a page didn't say something it's left out: most makers don't list what a head weighs, so the full weight only shows for the ones that do. The 3D heads are my own shapes for that type of club, not copies of the real ones, and the shaft colors are my guess from the name. The bag is saved in your browser and nowhere else. Brand names belong to their owners, and none of them have anything to do with this site.
+Every number is one a maker or a shop publishes, with a link to the page it came from in `src/shop/catalog.ts`. When a page didn't say something it's left out: most makers don't list what a head weighs, so the full weight only shows for the ones that do. Heads marked `carved` in the catalog are modeled from pictures of the real one (see [`models/carve/`](../models/README.md)). The rest are still my own shapes for that type of club, and the shaft colors are my guess from the name. The bag is saved in your browser and nowhere else. Brand names belong to their owners, and none of them have anything to do with this site.
 
 **Fitting** takes your measurements and launch monitor numbers and picks a whole bag from those shelves, with the reason for each pick. Type the numbers in, or give it the PDF from a launch monitor. The PDF is read in your browser and never sent anywhere. The reader (`src/shop/sheet.ts`) looks for the names of the numbers and takes whatever lines up with them. I've checked it on one real TrackMan sheet. A scanned page has no text to read, so that one has to be typed.
 

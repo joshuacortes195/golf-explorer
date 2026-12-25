@@ -31,6 +31,35 @@ function bakeLamps(renderer: THREE.WebGLRenderer): THREE.Texture {
   return tex;
 }
 
+// the workshop's light: a white room with a big soft box above, a strip on each side, and black cards so metal gets crisp edges
+function bakeRoom(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const room = new THREE.Scene();
+  room.background = new THREE.Color(0.30, 0.30, 0.305);
+  const card = (x: number, y: number, z: number, w: number, h: number, power: number, soft = 1) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { power: { value: power }, soft: { value: soft } },
+      vertexShader: 'varying vec2 u; void main() { u = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 u; uniform float power, soft; void main() { vec2 e = smoothstep(vec2(1.0), vec2(1.0 - 0.35 * soft), abs(u)); gl_FragColor = vec4(vec3(power * e.x * e.y * (1.0 - 0.35 * soft * (u.y * 0.5 + 0.5))), 1.0); }',
+    }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    room.add(m);
+  };
+  card(0, 9, 2.5, 13, 8, 4.2, 2);
+  card(-9, 2.5, 3, 5, 12, 4.2, 2);
+  card(9, 2, 4, 2.4, 11, 4.5, 1.4);
+  card(4.5, -1, 9, 3, 6, 1, 2);
+  card(-3, 3, -9, 9, 5, 2.5, 2);
+  card(-5, 0, 8, 2, 10, 0.05);
+  card(5, 7, 6, 1.5, 6, 0.03);
+  card(0, -8, 0, 14, 14, 0.75, 0.4);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const tex = pmrem.fromScene(room, 0, 0.1, 100, { size: 512 }).texture;
+  pmrem.dispose();
+  room.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+  return tex;
+}
+
 export class Studio {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
@@ -58,21 +87,23 @@ export class Studio {
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
-    this.scene.environment = bakeLamps(renderer);
+    this.lamps = bakeLamps(renderer);
+    this.scene.environment = this.lamps;
     this.scene.environmentIntensity = 1.15;
-    const key = new THREE.DirectionalLight(0xfff2dc, 1.6);
+    const key = this.key = new THREE.DirectionalLight(0xfff2dc, 1.6);
     key.position.set(-3, 4, 3);
     this.scene.add(key, this.spin);
     // the backdrop, a soft pool of light behind the club
     const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { aspect: { value: 1 }, middle: { value: new THREE.Vector2() } },
+      depthTest: false, depthWrite: false, uniforms: { bright: { value: 0 }, aspect: { value: 1 }, middle: { value: new THREE.Vector2() } },
       vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: /* glsl */ `
-        varying vec2 vP; uniform float aspect; uniform vec2 middle;
+        varying vec2 vP; uniform float aspect, bright; uniform vec2 middle;
         void main() {
           vec2 p = (vP - middle - vec2(0.0, 0.15)) * vec2(max(aspect, 1.0), max(1.0, 1.0 / aspect));
           float glow = exp(-dot(p, p) * 0.75);
           vec3 c = mix(vec3(0.0030, 0.0075, 0.0050), vec3(0.030, 0.056, 0.040), glow);
+          c = mix(c, mix(vec3(0.60, 0.585, 0.545), vec3(0.86, 0.845, 0.80), glow), bright);
           // a hair of noise, so the dark fade doesn't show bands
           c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 700.0;
           gl_FragColor = vec4(c, 1.0);
@@ -85,13 +116,27 @@ export class Studio {
     this.backdrop = back.material as THREE.ShaderMaterial;
     // the soft shadow under the club
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true, depthWrite: false, uniforms: { power: { value: 0.62 } },
       vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 vP; void main() { gl_FragColor = vec4(0.0, 0.004, 0.002, 0.62 * exp(-dot(vP, vP) * 5.0)); }',
+      fragmentShader: 'varying vec2 vP; uniform float power; void main() { gl_FragColor = vec4(0.0, 0.004, 0.002, power * exp(-dot(vP, vP) * 5.0)); }',
     }));
     this.scene.add(this.shade);
   }
   private readonly backdrop: THREE.ShaderMaterial;
+  private readonly key: THREE.DirectionalLight;
+  private readonly lamps: THREE.Texture;
+  private room: THREE.Texture | null = null;
+  private back = false;
+
+  // the bag is a dark room, the workshop a bright one. black heads need more light than steel ones
+  private light(bright: boolean, dark = false) {
+    if (bright) this.room ??= bakeRoom(this.renderer);
+    this.scene.environment = bright ? this.room : this.lamps;
+    this.scene.environmentIntensity = bright ? (dark ? 2 : 1.05) : 1.15;
+    this.key.intensity = bright ? 0.5 : 1.6;
+    this.backdrop.uniforms.bright.value = bright ? 1 : 0;
+    (this.shade.material as THREE.ShaderMaterial).uniforms.power.value = bright ? 0.3 : 0.62;
+  }
 
   // swaps in a club or the ball. the head sits at zero, the shaft goes up and out of the picture until you zoom out
   async show(name: string) {
@@ -101,6 +146,7 @@ export class Studio {
     // the last club stays on show until this one's shaders are built
     await this.renderer.compileAsync(model.object, this.camera, this.scene);
     if (this.wanted !== name) return;
+    this.light(false);
     this.place(name, model);
   }
 
@@ -112,7 +158,12 @@ export class Studio {
     if (this.wanted !== key) return;
     await this.renderer.compileAsync(model.object, this.camera, this.scene);
     if (this.wanted !== key) { dropPaint(model.object); return; }
+    this.light(true, !/iron|wedge/i.test(look.head));
     this.place('build', model, !first);
+    // irons and wedges show their back first, that's the side people know them by. only turns when you switch between the two sorts
+    const back = /iron|wedge/i.test(look.head);
+    if (first || back !== this.back) { this.yaw = back ? 1.35 : -0.75; this.idle = 0; }
+    this.back = back;
   }
 
   // stands a club in the middle of the room
@@ -159,7 +210,7 @@ export class Studio {
 
   drag(dx: number, dy: number) {
     this.yaw += dx * 0.009;
-    this.pitch = Math.min(1.35, Math.max(-0.5, this.pitch + dy * 0.006));
+    this.pitch = Math.min(1.35, Math.max(-1.3, this.pitch + dy * 0.006));
     this.idle = 0;
   }
   zoom(k: number) {

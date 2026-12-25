@@ -12,6 +12,10 @@ export type Head = {
   id: string; kind: Kind; brand: string; name: string;
   // what kind of head it is, in a few words, and which of my own models shows it
   type: string; model: string;
+  // the carved model of this very head, when I've made one
+  carved?: string;
+  // the maker's page doesn't list a length, so it's drawn with the usual one for that club
+  usual?: true;
   options: Option[];
   // a lie you can change with the hosel, as the shop pages write it
   lies?: string;
@@ -33,6 +37,8 @@ const lofts = (list: number[], rest: Omit<Option, 'name' | 'loft'>): Option[] =>
 const row = (list: [string, number, number, number, string?][]): Option[] => list.map(([name, length, loft, lie, balance]) => ({ name, length, loft, lie, balance }));
 
 export const HEADS: readonly Head[] = [
+  { id: 'tm-qi4d', kind: 'driver', brand: 'TaylorMade', name: 'Qi4D', type: 'All round, four weights to move', model: 'driver', carved: 'qi4d', usual: true, lies: '56° to 60°', adjusts: '4° sleeve', shop: true, from: 'https://www.tgw.com/p/taylormade-qi4d-driver/-/YT0xMDEzMzQx',
+    options: lofts([8, 9, 10.5, 12], { length: 45.75, cc: 460 }) },
   { id: 'ping-g440-max', kind: 'driver', brand: 'PING', name: 'G440 MAX', type: 'Big and forgiving', model: 'shopDriverMax', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}drivers/g440-max`,
     options: lofts([9, 10.5, 12], { lie: 58.5, length: 46, grams: 203, cc: 460, balance: 'D3' }) },
   { id: 'ping-g440-lst', kind: 'driver', brand: 'PING', name: 'G440 LST', type: 'Smaller, low spin', model: 'shopDriverLow', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}drivers/g440-lst`,
@@ -64,6 +70,8 @@ export const HEADS: readonly Head[] = [
   { id: 'ping-g440-hy', kind: 'hybrid', brand: 'PING', name: 'G440', type: 'Replaces a long iron', model: 'hybrid4', adjusts: 'Loft adjusts 1.5° either way', from: `${PING}hybrids/g440`,
     options: row([['2H', 40.75, 17, 57, 'D1'], ['3H', 40.25, 20, 57.5, 'D1'], ['4H', 39.75, 23, 58, 'D1'], ['5H', 39.25, 26, 58.5, 'D1'], ['6H', 38.75, 30, 59, 'D1'], ['7H', 38.25, 34, 59.5, 'D1']]) },
 
+  { id: 'titleist-t100', kind: 'iron', brand: 'Titleist', name: 'T100', type: 'Forged, for good ball strikers', model: 'iron7', carved: 't100', usual: true, from: 'https://mediacenter.titleist.com/en-US/251760-titleist-launches-new-t-series-iron-lineup/',
+    options: ([['3', 39, 20], ['4', 38.5, 23], ['5', 38, 26], ['6', 37.5, 29], ['7', 37, 33], ['8', 36.5, 37], ['9', 36, 41], ['PW', 35.75, 45], ['W', 35.5, 49]] as const).map(([name, length, loft]) => ({ name, length, loft })) },
   { id: 'ping-blueprint-s', kind: 'iron', brand: 'PING', name: 'Blueprint S', type: 'Thin, for good ball strikers', model: 'shopIronBlade', from: `${PING}irons/blueprint-s`,
     options: row([['3', 39, 19, 59, 'D2'], ['4', 38.5, 22.5, 59.8, 'D2'], ['5', 38, 26, 60.5, 'D2'], ['6', 37.5, 29.5, 61.3, 'D2'], ['7', 37, 33, 62, 'D2'], ['8', 36.5, 37, 62.8, 'D2'], ['9', 36, 41, 63.5, 'D2'], ['PW', 35.5, 45, 64.1, 'D3']]) },
   { id: 'ping-i240', kind: 'iron', brand: 'PING', name: 'i240', type: 'Clean look, some help', model: 'iron7', from: `${PING}irons/i240`,

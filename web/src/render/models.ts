@@ -47,6 +47,26 @@ export function loadModel(name: string): Promise<Model> {
   return found;
 }
 
+// a carved head: just the head, zero at the top of its hosel. null when it can't be loaded, so the caller can use another one
+export type Carved = { object: THREE.Object3D; wood: boolean };
+const heads = new Map<string, Promise<Carved | null>>();
+export function loadHead(name: string, wood: boolean): Promise<Carved | null> {
+  let found = heads.get(name);
+  if (!found) {
+    found = loader.loadAsync(`${ROOT}heads/${name}.glb`).then(({ scene }) => {
+      // keeps lettering and weave sharp when the surface tilts away
+      scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const m = o.material as THREE.MeshStandardMaterial;
+        for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8;
+      });
+      return { object: scene, wood };
+    }).catch(() => { heads.delete(name); return null; });
+    heads.set(name, found);
+  }
+  return found;
+}
+
 // plain shapes that take the place of a missing model
 function standIn(name: string): Model {
   const object = new THREE.Group();
