@@ -50,7 +50,7 @@ export function Shop({ game }: { game: Game }) {
     const el = card.current;
     if (!el) return;
     const tell = () => {
-      const box = el.getBoundingClientRect(), side = window.innerWidth > 700;
+      const box = el.getBoundingClientRect(), side = !matchMedia('(max-width: 900px) and (orientation: portrait)').matches;
       game.stage.viewer?.setCovered(side ? (window.innerWidth - box.left) / window.innerWidth : 0, side ? 0 : (window.innerHeight - box.top) / window.innerHeight);
     };
     tell();

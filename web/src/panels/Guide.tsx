@@ -29,7 +29,7 @@ export function Yardages({ game }: { game: Game }) {
   const climb = Math.round(yards ? green.rise / 0.3048 : green.rise);
   const plays = count(green.plays, yards) - count(green.middle, yards);
   return (
-    <section className="yardages" aria-label="Distances">
+    <section className="yardages reach" data-moved={moved !== null} aria-label="Distances">
       <div className="from">
         <span>From {fromWhere}, {yards ? 'yards' : 'metres'}</span>
         {moved && <button type="button" className="link" onClick={() => game.measureFrom(null)}>Back to the tee</button>}
@@ -43,16 +43,16 @@ export function Yardages({ game }: { game: Game }) {
           ))}
         </div>
       )}
-      {moved && <p className="quiet">{count(fromTee, yards)} from {sets[tee] ? `the ${sets[tee].name} tee` : 'the tee'} to your spot</p>}
+      {moved && <p className="quiet walked">{count(fromTee, yards)} from {sets[tee] ? `the ${sets[tee].name} tee` : 'the tee'} to your spot</p>}
       <dl className="fmb" aria-live="polite">
         <div><dt>Front</dt><dd>{green.on ? 'On' : count(green.front, yards)}</dd></div>
         <div className="mid"><dt>Middle</dt><dd>{count(green.middle, yards)}</dd></div>
         <div><dt>Back</dt><dd>{count(green.back, yards)}</dd></div>
       </dl>
-      <p className="quiet">{climb === 0 ? 'Level with you' : `${Math.abs(climb)} ${yards ? 'ft' : 'm'} ${climb > 0 ? 'up' : 'down'}`}{plays !== 0 && `, plays about ${count(green.plays, yards)}`}</p>
+      <p className="quiet climb">{climb === 0 ? 'Level with you' : `${Math.abs(climb)} ${yards ? 'ft' : 'm'} ${climb > 0 ? 'up' : 'down'}`}{plays !== 0 && `, plays about ${count(green.plays, yards)}`}</p>
       {hazards.length > 0 && (
         <>
-          <button type="button" className="link hazards-open" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} bunkers and water ({hazards.length})</button>
+          <button type="button" className="link hazards-open" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} hazards ({hazards.length})</button>
           {open && (
             <table>
               <thead><tr><th scope="col">Ahead</th><th scope="col">Reach</th><th scope="col">Carry</th></tr></thead>
@@ -77,7 +77,7 @@ export function GreenCard() {
   if (!read) return null;
   const size = (m: number) => `${count(m, yards)} ${yards ? 'yd' : 'm'}`;
   return (
-    <section className="yardages" aria-label="The green">
+    <section className="yardages green-card" aria-label="The green">
       <p className="tilt">Falls {tiltWords(read)}</p>
       <dl className="green-facts">
         <div><dt>Average slope</dt><dd>{(read.average * 100).toFixed(1)}%</dd></div>

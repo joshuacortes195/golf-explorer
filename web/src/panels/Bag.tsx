@@ -32,7 +32,7 @@ export function Bag({ game }: { game: Game }) {
     if (!el) return;
     const tell = () => {
       const box = el.getBoundingClientRect();
-      const side = window.innerWidth > 700;
+      const side = !matchMedia('(max-width: 700px) and (min-height: 521px)').matches;
       game.stage.viewer?.setCovered(side ? (window.innerWidth - box.left) / window.innerWidth : 0, side ? 0.12 : (window.innerHeight - box.top) / window.innerHeight);
     };
     tell();

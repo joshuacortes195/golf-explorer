@@ -56,7 +56,7 @@ function ExploreDock({ game }: { game: Game }) {
         <button type="button" className="button icon" aria-label="Next hole" onClick={() => game.nextHole(1)}><Icon name="right" /></button>
       </div>
       <div className="row between">
-        <p className="quiet hint">{mode === 'green' ? 'Drag to turn it, pinch or scroll to zoom.' : TOUCH ? 'Tap anywhere to measure. Drag to turn, two fingers to move and zoom.' : 'Click anywhere to measure. Drag to turn, right drag to move, scroll to zoom.'}</p>
+        <p className="quiet hint">{mode === 'green' ? (TOUCH ? 'Drag to turn it, pinch to zoom.' : 'Drag to turn it, scroll to zoom.') : TOUCH ? 'Tap anywhere to measure. Drag to turn, two fingers to move and zoom.' : 'Click anywhere to measure. Drag to turn, right drag to move, scroll to zoom.'}</p>
         <button type="button" className="button" onClick={() => game.play()}>Play it</button>
       </div>
     </div>

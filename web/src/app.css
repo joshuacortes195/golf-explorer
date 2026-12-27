@@ -210,9 +210,10 @@ a { color: inherit; text-underline-offset: 3px; }
 .broken { padding: 48px 24px; max-width: 34em; display: grid; gap: 16px; }
 
 /* phones: the dock and the sheets go edge to edge, the small map goes away */
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 521px) {
   :root { --left: 12px; --right: 12px; --gap: 8px; }
-  .menu { padding: 24px 20px var(--bottom); gap: 22px; }
+  /* scrolls when a small phone can't fit it all, and never cuts off the title */
+  .menu { padding: 24px 20px var(--bottom); gap: 22px; overflow-y: auto; justify-content: safe flex-end; }
   .menu::before { background: linear-gradient(0deg, rgba(11, 24, 17, 0.88), rgba(11, 24, 17, 0.6) 42%, transparent 66%); }
   .hole-map, .wide-only { display: none; }
   .number { font-size: 42px; }
@@ -227,7 +228,7 @@ a { color: inherit; text-underline-offset: 3px; }
   .tabs button { padding: 0 8px; font-size: 14px; }
 }
 /* a phone on its side has no height to spare */
-@media (max-height: 520px) { .hole-map { display: none; } .menu { overflow-y: auto; justify-content: flex-start; } }
+@media (max-height: 520px) { .hole-map { display: none; } }
 @media (prefers-reduced-motion: reduce) { .note, .sheet { animation: none; } .bar span, .wind svg { transition: none; } }
 /* no keyboard on a phone, so the list of keys goes away */
 @media (pointer: coarse) { .keys, h3:has(+ .keys) { display: none; } }
@@ -252,7 +253,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .bag-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
 .bag-row button { width: 100%; min-height: 44px; padding: 0 8px; border-radius: 10px; border: 1px solid rgba(243, 239, 226, 0.22); background: transparent; color: inherit; font: inherit; font-weight: 560; cursor: pointer; }
 .bag-row button[aria-pressed='true'] { background: #f3efe2; color: var(--ink); border-color: transparent; }
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 521px) {
   .bag-card { left: 20px; right: 20px; top: auto; bottom: var(--bottom); transform: none; width: auto; gap: 11px; }
   .bag h2 { font-size: 42px; }
   .bag-facts { gap: 7px 12px; }
@@ -292,7 +293,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .green-facts dt { color: var(--muted); }
 .slope-key { display: grid; gap: 4px; margin-top: 4px; }
 .slope-ramp { height: 10px; border-radius: 5px; }
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 521px) {
   .yardages { width: 206px; padding: 8px 12px 9px; gap: 3px; }
   .fmb dd { font-size: 25px; } .fmb .mid dd { font-size: 38px; }
   .yardages table { max-height: 26vh; font-size: 13px; }
@@ -333,7 +334,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .shop-foot { flex: none; }
 
 .shop-turn { position: absolute; left: var(--left); bottom: var(--bottom); }
-@media (max-width: 700px) { .shop-turn { bottom: auto; top: calc(40dvh - 54px); } }
+@media (max-width: 900px) and (orientation: portrait) { .shop-turn { bottom: auto; top: calc(40dvh - 54px); } }
 /* the workshop is a bright room, so its words are dark */
 .shop { color: var(--ink); }
 .shop :focus-visible { outline-color: var(--ink); }
@@ -343,6 +344,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .shop .shelf { scrollbar-color: rgba(23, 40, 31, 0.3) transparent; }
 .shop .shop-line, .shop .shop-said, .shop .shop-note, .shop .item small, .shop .choices > span, .shop .bag-facts dt { color: #54605a; }
 .shop .shop-kinds button, .shop .choices button, .shop .item { border-color: rgba(23, 40, 31, 0.26); }
+/* the shaft passes behind these, so they get a ground of their own */
+.shop .shop-kinds button, .shop .shop-turn { background: rgba(240, 238, 232, 0.88); }
 .shop .shop-kinds button[aria-pressed='true'], .shop .choices button[aria-pressed='true'] { background: #17281f; color: #f3efe2; }
 .shop .item[aria-pressed='true'] { border-color: #17281f; background: rgba(23, 40, 31, 0.08); }
 .shop .tabs { background: rgba(23, 40, 31, 0.09); --ui-pill: #17281f; }
@@ -380,9 +383,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .shelf .fit-pick ul, .shelf .lacks { display: grid; gap: 4px; padding-left: 16px; list-style: disc; font-size: 14px; color: #54605a; }
 .shelf .lacks { font-size: 13px; margin-top: 4px; }
 .shop-said { font-size: 14px; color: #54605a; }
-@media (max-width: 700px) {
-  .shop-kinds { right: 62px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
-  .shop-kinds button { padding: 0 8px; font-size: 13px; flex: 1 0 auto; }
+@media (max-width: 900px) and (orientation: portrait) {
+  .shop-kinds { right: 60px; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+  .shop-kinds button { padding: 0 5px; font-size: 13px; flex: 1 0 auto; }
   /* its own dark ground, so the shaft never runs behind the words */
   .shop-card { left: 0; right: 0; top: 40dvh; bottom: 0; width: auto; gap: 9px; padding: 14px 16px var(--bottom); background: #f3efe2; border-top: 1px solid rgba(23, 40, 31, 0.14); border-radius: 18px 18px 0 0; }
   .shop h2 { font-size: 27px; }
@@ -421,3 +424,51 @@ a { color: inherit; text-underline-offset: 3px; }
 .tees { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
 .tee-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .tee-pick[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+
+/* the guide's cards on a phone: wide and short, so the hole itself keeps the screen */
+@media (max-width: 700px), (max-height: 520px) {
+  .hole { justify-items: stretch; width: 100%; }
+  .hole-main, .play-facts { justify-self: start; }
+  .yardages { width: 100%; }
+  .reach { grid-template: 'from from' 'walked walked' 'far climb' 'far hazards' 'tees tees' 'table table' / minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 12px; padding: 8px 12px 10px; }
+  .reach .from { grid-area: from; } .reach .walked { grid-area: walked; } .reach .fmb { grid-area: far; align-self: center; } .reach .climb { grid-area: climb; align-self: end; line-height: 1.3; }
+  .reach .hazards-open { grid-area: hazards; min-height: 44px; } .reach table { grid-area: table; }
+  /* the picked tee already says where it's from */
+  .reach[data-moved='false'] .from { display: none; }
+  .reach .link { min-height: 44px; }
+  .reach .tees { grid-area: tees; flex-wrap: nowrap; margin: 6px 0 0; }
+  .reach .tee-pick { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; justify-content: center; }
+  .green-facts { display: grid; grid-template-columns: 2fr 3fr; column-gap: 14px; }
+  .green-card { gap: 5px; }
+}
+/* a phone on its side: cards on the left, the bar on the right, nothing on top of each other */
+@media (max-height: 520px) {
+  .top { top: max(8px, env(safe-area-inset-top)); }
+  .hole { width: min(310px, 42vw); gap: 6px; }
+  .number { font-size: 38px; } .hole-main { padding: 4px 16px 5px 14px; gap: 11px; }
+  .play-facts { width: max-content; padding: 6px 2px; } .play-facts > div { padding: 0 10px; }
+  .fmb dd { font-size: 25px; } .fmb .mid dd { font-size: 36px; }
+  .yardages table { max-height: 30vh; font-size: 13px; }
+  .green-facts { grid-template-columns: 1fr; } .green-facts > div { padding: 2px 0; font-size: 13px; } .tilt { font-size: 18px; }
+  .yardages .quiet { font-size: 12px; } .slope-key + .quiet { display: none; }
+  .dock { left: auto; right: var(--right); transform: none; width: min(430px, 50vw); }
+  .dock .panel { padding: 10px 12px; }
+  /* the start screen: the courses move beside the title, so the buttons are there without scrolling */
+  .menu { overflow-y: auto; justify-content: safe center; gap: 14px; padding: 14px max(24px, env(safe-area-inset-right)) var(--bottom) max(24px, env(safe-area-inset-left)); }
+  .menu::before { background: linear-gradient(80deg, rgba(11, 24, 17, 0.84), rgba(11, 24, 17, 0.5)); }
+  .menu-box { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px 28px; align-items: center; }
+  .menu .title { font-size: 44px; } .menu .lead { font-size: 15px; }
+  .menu .picked h2 { display: none; }
+  .courses { grid-area: 1 / 2 / span 4 / 3; } .courses button { min-height: 50px; padding: 4px 12px; }
+  .menu .row { gap: 6px; } .menu .row .button:not(.icon) { padding-inline: 14px; }
+  /* the workshop: the whole card scrolls, with its one button always in reach */
+  .shop-kinds { right: calc(50vw + 8px); overflow-x: auto; scrollbar-width: none; gap: 4px; } .shop-kinds button { padding: 0 9px; font-size: 14px; flex: none; }
+  .shop-card { top: 0; bottom: 0; right: calc(var(--right) + 50px); width: calc(50vw - 66px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 0 0; gap: 10px; scrollbar-width: none; }
+  .shop h2 { font-size: 26px; } .shop-line { font-size: 13px; }
+  .shop .shelf { flex: none; overflow: visible; padding: 0; }
+  .shop .tabs button { padding: 0 4px; font-size: 13px; }
+  .shop-foot { pointer-events: none; } .shop-foot .button { pointer-events: auto; }
+  .shop-foot { position: sticky; bottom: 0; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); }
+}
+/* no room for the dot beside the number, so it sits on top */
+@media (max-width: 360px), (max-height: 520px) { .reach .tee-pick { flex-direction: column; gap: 3px; line-height: 1.15; } }
