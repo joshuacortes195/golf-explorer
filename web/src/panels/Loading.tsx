@@ -1,5 +1,7 @@
 import type { Game } from '../game/game.ts';
 import { useGame } from '../game/store.ts';
+import { painted } from '../render/sky.ts';
+import home from './painted-home.webp';
 
 // the loading screen. the bar follows the bytes that came in and then the steps that build the course
 export function Loading({ game }: { game: Game | null }) {
@@ -9,7 +11,7 @@ export function Loading({ game }: { game: Game | null }) {
   // coming in from the clouds this stays a moment to fade out. the start screen's own title takes over from this one
   const leaving = useGame((s) => s.screen !== 'loading');
   return (
-    <div className={leaving ? 'loading leaving' : 'loading'} aria-hidden={leaving}>
+    <div className={leaving ? 'loading leaving' : 'loading'} aria-hidden={leaving} style={painted && !leaving ? { background: `linear-gradient(rgba(11, 24, 17, 0.45), rgba(11, 24, 17, 0.45)), url(${home}) center / cover` } : undefined}>
       <div className="loading-box">
         {leaving ? <p className="title">Golf Explorer</p> : <h1 className="title">Golf Explorer</h1>}
         {problem ? (
