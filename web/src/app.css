@@ -61,8 +61,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .grow { flex: 1; min-width: 0; }
 
 /* loading screen */
-.loading { position: fixed; inset: 0; background: var(--ink) center / cover; color: var(--paper); display: grid; place-items: center; padding: 24px; }
-.loading-box { width: min(340px, 100%); display: grid; gap: 18px; text-align: center; }
+.loading { position: fixed; inset: 0; overflow: hidden; background: var(--ink); color: var(--paper); display: grid; place-items: center; padding: 24px; }
+.painting { position: absolute; inset: 0; background: center / cover; transform-origin: 50% 22%; }
+.loading-box { position: relative; width: min(340px, 100%); display: grid; gap: 18px; text-align: center; }
 .loading .quiet { color: #e2e8dc; }
 .loading .button { margin-top: 14px; }
 .title { font: 400 clamp(44px, 9vw, 68px) / 1 var(--serif); letter-spacing: -0.01em; }
@@ -113,7 +114,11 @@ a { color: inherit; text-underline-offset: 3px; }
 @keyframes land { from { opacity: 0; transform: translateY(22px); } }
 /* what's left of the loading screen on top of the clouds */
 .leaving { background: none; pointer-events: none; }
-.leaving .title { visibility: hidden; }
+/* the start screen's title takes over at the same spot once the painting is gone */
+.leaving .title { animation: swap 1ms 0.98s forwards; }
+@keyframes swap { to { visibility: hidden; } }
+.leaving .painting { animation: into 1s cubic-bezier(0.5, 0, 0.75, 0.6) forwards; }
+@keyframes into { 25% { opacity: 1; } to { opacity: 0; transform: scale(2.1); } }
 .leaving .bar, .leaving .quiet { animation: go 0.3s ease-out forwards; }
 @keyframes go { to { opacity: 0; } }
 
