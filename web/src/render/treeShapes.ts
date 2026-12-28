@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import { rng } from '../course/practice.ts';
+import leaves from './leaves.webp';
 
 // made up tree shapes, each one is a trunk plus leafy cards. everything is built at height 1, and x and z are divided by the
 // crown radius, so a tree can be stretched to the height and crown width that were measured
 // low and high are the darkest and lightest its leaves get. tall ones go from low at the bottom to high at the top, others mix by card
-export type TreeShape = { geometry: THREE.BufferGeometry; low: Rgb; high: Rgb; bark: Rgb; byHeight?: boolean };
+// fine is the same tree with a lot more and smaller branches, for the photos of it
+export type TreeShape = { geometry: THREE.BufferGeometry; fine: THREE.BufferGeometry; low: Rgb; high: Rgb; bark: Rgb; byHeight?: boolean };
 type Rgb = [number, number, number];
 // the crown width the shapes are drawn at, as a share of the height
 export const CROWN = 0.29;
+// how much finer the photographed trees are
+const FINE = 1.8;
+
+const GRID = 22;
+const LOOKS = [[0, 1, 0], [0.8, 0.6, 0], [-0.8, 0.6, 0], [0, 0.6, 0.8], [0, 0.6, -0.8], [0.7, 0.05, 0.7], [-0.7, 0.05, 0.7], [0.7, 0.05, -0.7], [-0.7, 0.05, -0.7]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
 class Builder {
   position: number[] = [];
@@ -48,10 +55,55 @@ class Builder {
     const u0 = (tile % 2) / 2, v0 = Math.floor(tile / 2) / 3;
     const ids: number[] = [];
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      const p = at.clone().addScaledVector(right, a).addScaledVector(up, b);
-      ids.push(this.vertex(p, normal, u0 + (a + 1) / 4, v0 + (b + 1) / 6, 1, b > 0 ? top : shade, r));
+      const spread = right.clone().multiplyScalar(a).addScaledVector(up, b), p = at.clone().add(spread);
+      // the corners bend away from the middle, so light rolls over a card and never shows it as a flat piece of paper
+      const n = normal.clone().addScaledVector(spread, 0.55 / Math.max(right.length(), up.length())).normalize();
+      ids.push(this.vertex(p, n, u0 + (a + 1) / 4, v0 + (b + 1) / 6, 1, b > 0 ? top : shade, r));
     }
     this.index.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
+  }
+
+  // works out how much light reaches every leaf through the rest of the crown. the leaves get counted into little boxes first,
+  // then every corner looks out in a few directions and adds up what's in the way
+  private crowd: Float32Array | null = null;
+  private box(x: number, y: number, z: number) {
+    const i = Math.floor((x / 0.9 + 0.5) * GRID), j = Math.floor(((y + 0.1) / 1.3) * GRID), k = Math.floor((z / 0.9 + 0.5) * GRID);
+    return i < 0 || j < 0 || k < 0 || i >= GRID || j >= GRID || k >= GRID ? -1 : (i * GRID + j) * GRID + k;
+  }
+  private count() {
+    this.crowd = new Float32Array(GRID ** 3);
+    const p = this.position;
+    for (let t = 0; t < this.index.length; t += 6) {
+      const a = this.index[t], c = this.index[t + 5];
+      if (this.info[a * 3] < 0.5) continue;
+      const at = (v: number, k: number) => p[v * 3 + k] * (k === 1 ? 1 : CROWN);
+      const size = Math.hypot(at(a, 0) - at(c, 0), at(a, 1) - at(c, 1), at(a, 2) - at(c, 2));
+      // a few spots across the card, each with its share of the leaves
+      for (let i = 0; i < 9; i++) {
+        const u = (i % 3) / 2, q = this.index[t + 2];
+        const w = Math.floor(i / 3) / 2, b = this.index[t + 1];
+        const spot = [0, 1, 2].map((k) => at(a, k) + (at(b, k) - at(a, k)) * u + (at(q, k) - at(b, k)) * w);
+        const cell = this.box(spot[0], spot[1], spot[2]);
+        if (cell >= 0) this.crowd[cell] += (size * size * 0.4) / 9;
+      }
+    }
+  }
+  private open(x: number, y: number, z: number, way: THREE.Vector3) {
+    let sum = 0;
+    for (let d = 0.05; d < 0.62; d += 0.036) { const cell = this.box(x + way.x * d, y + way.y * d, z + way.z * d); if (cell >= 0) sum += this.crowd![cell]; }
+    return Math.exp(-sum * 34);
+  }
+  // how much of the sky each corner sees goes in as its shade
+  settle() {
+    this.count();
+    for (let v = 0; v < this.position.length / 3; v++) {
+      if (this.info[v * 3] < 0.5) continue;
+      const [x, y, z] = [this.position[v * 3] * CROWN, this.position[v * 3 + 1], this.position[v * 3 + 2] * CROWN];
+      let sky = 0;
+      for (const w of LOOKS) sky += this.open(x, y, z, w) / LOOKS.length;
+      this.info[v * 3 + 1] = Math.min(1, 0.06 + 1.1 * sky ** 1.35);
+    }
+    return this;
   }
 
   done(): THREE.BufferGeometry {
@@ -67,8 +119,13 @@ class Builder {
 
 // a round topped tree: a forked trunk holding a handful of leafy clumps
 function broadleaf(seed: number, tall: number): TreeShape {
-  const rand = rng(seed);
-  for (let i = 0; i < 5; i++) rand();
+  const grow = (fine: number) => roundTree(seed, tall, fine);
+  return { geometry: grow(1), fine: grow(FINE), low: [0.026, 0.052, 0.010], high: [0.054, 0.082, 0.015], bark: [0.095, 0.075, 0.055] };
+}
+function roundTree(seed: number, tall: number, fine: number): THREE.BufferGeometry {
+  // the branches and the leaves roll their own dice, so the fine tree has its clumps in the same places
+  const rand = rng(seed), leafy = rng(seed + 900);
+  for (let i = 0; i < 5; i++) { rand(); leafy(); }
   const b = new Builder();
   const middle = new THREE.Vector3(0, 0.57, 0);
   const half = 0.4 * tall;
@@ -83,26 +140,26 @@ function broadleaf(seed: number, tall: number): TreeShape {
     const at = new THREE.Vector3(Math.cos(turn) * ring * CROWN * reach, middle.y + y * half * reach, Math.sin(turn) * ring * CROWN * reach);
     b.limb(fork, at, 0.007, 0.002, 4);
     const size = CROWN * (0.36 + 0.16 * rand());
-    const cards = 14;
+    const cards = Math.round(16 * fine * fine);
     for (let i = 0; i < cards; i++) {
-      const cy = 1 - (2 * (i + 0.5)) / cards, cr = Math.sqrt(1 - cy * cy), ct = i * 2.4 + rand();
+      const cy = 1 - (2 * (i + 0.5)) / cards, cr = Math.sqrt(1 - cy * cy), ct = i * 2.4 + leafy();
       const out = new THREE.Vector3(Math.cos(ct) * cr, cy, Math.sin(ct) * cr);
-      const p = at.clone().addScaledVector(out, size * (0.62 + 0.3 * rand()));
+      const p = at.clone().addScaledVector(out, size * (0.62 + 0.3 * leafy()));
       // leaning any which way, but mostly facing out
-      const face = out.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(1.3)).normalize();
+      const face = out.clone().add(new THREE.Vector3(leafy() - 0.5, leafy() - 0.5, leafy() - 0.5).multiplyScalar(1.3)).normalize();
       const right = new THREE.Vector3(0, 1, 0).cross(face).normalize();
       const up = face.clone().cross(right);
-      const spin = rand() * 6.28, half2 = size * (0.52 + 0.2 * rand());
+      const spin = leafy() * 6.28, half2 = (size * (0.52 + 0.2 * leafy())) / fine ** 0.8;
       const r2 = right.clone().multiplyScalar(Math.cos(spin)).addScaledVector(up, Math.sin(spin)).multiplyScalar(half2);
       const u2 = up.clone().multiplyScalar(Math.cos(spin)).addScaledVector(right, -Math.sin(spin)).multiplyScalar(half2);
       const crown = p.clone().sub(middle).divide(new THREE.Vector3(CROWN, half, CROWN));
       const normal = out.clone().multiplyScalar(0.75).add(crown.clone().normalize()).normalize();
       // the inside and the underside sit in shade
       const shade = Math.min(1, Math.max(0.12, crown.length() * 0.62 + normal.y * 0.24 + 0.12));
-      b.card(p, r2, u2, normal, Math.floor(rand() * 2), shade, rand());
+      b.card(p, r2, u2, normal, Math.floor(leafy() * 2), shade, leafy());
     }
   }
-  return { geometry: b.done(), low: [0.026, 0.052, 0.010], high: [0.054, 0.082, 0.015], bark: [0.095, 0.075, 0.055] };
+  return b.settle().done();
 }
 
 // a pine or fir: a straight trunk with drooping branches that get shorter toward the top
@@ -132,15 +189,16 @@ function conifer(seed: number, thin: number): TreeShape {
       b.card(at, wide, along.clone().multiplyScalar(long * 0.56), normal, 2 + Math.floor(rand() * 2), 0.32 + 0.5 * k + 0.2 * rand(), rand());
     }
   }
-  return { geometry: b.done(), low: [0.016, 0.034, 0.013], high: [0.032, 0.054, 0.018], bark: [0.095, 0.075, 0.055] };
+  const geometry = b.settle().done();
+  return { geometry, fine: geometry, low: [0.016, 0.034, 0.013], high: [0.032, 0.054, 0.018], bark: [0.095, 0.075, 0.055] };
 }
 
 // a tree made of leafy balls on branches, with the parts that make a pine, a cypress or a eucalyptus look like one left open:
 // where the trunk splits, where the crown sits and how flat it is, how many balls, how big, and how much sky shows between them
 type Habit = { fork: number; middle: number; half: number; clumps: number; size: number; cards: number; trunk: number; lean: number; flat: number };
-function clumpy(seed: number, h: Habit): THREE.BufferGeometry {
-  const rand = rng(seed);
-  for (let i = 0; i < 5; i++) rand();
+function clumpy(seed: number, h: Habit, fine: number): THREE.BufferGeometry {
+  const rand = rng(seed), leafy = rng(seed + 900);
+  for (let i = 0; i < 5; i++) { rand(); leafy(); }
   const b = new Builder();
   const fork = new THREE.Vector3((rand() - 0.5) * h.lean, h.fork, (rand() - 0.5) * h.lean);
   b.limb(new THREE.Vector3(0, -0.03, 0), fork, h.trunk, h.trunk * 0.62, 6);
@@ -152,19 +210,20 @@ function clumpy(seed: number, h: Habit): THREE.BufferGeometry {
     b.limb(fork, knee, h.trunk * 0.42, h.trunk * 0.28, 4);
     b.limb(knee, at, h.trunk * 0.28, h.trunk * 0.1, 3);
     const size = CROWN * h.size * (0.8 + 0.4 * rand());
-    for (let i = 0; i < h.cards; i++) {
-      const cy = 1 - (2 * (i + 0.5)) / h.cards, cr = Math.sqrt(1 - cy * cy), ct = i * 2.4 + rand();
+    const cards = Math.round(h.cards * 1.15 * fine * fine);
+    for (let i = 0; i < cards; i++) {
+      const cy = 1 - (2 * (i + 0.5)) / cards, cr = Math.sqrt(1 - cy * cy), ct = i * 2.4 + leafy();
       const out = new THREE.Vector3(Math.cos(ct) * cr, cy * h.flat, Math.sin(ct) * cr);
-      const p = at.clone().addScaledVector(out, size * (0.6 + 0.35 * rand()));
-      const face = out.clone().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(1.3)).normalize();
+      const p = at.clone().addScaledVector(out, size * (0.6 + 0.35 * leafy()));
+      const face = out.clone().add(new THREE.Vector3(leafy() - 0.5, leafy() - 0.5, leafy() - 0.5).multiplyScalar(1.3)).normalize();
       const right = new THREE.Vector3(0, 1, 0).cross(face).normalize(), up = face.clone().cross(right);
-      const half = size * (0.5 + 0.22 * rand());
+      const half = (size * (0.5 + 0.22 * leafy())) / fine ** 0.8;
       const normal = out.clone().setY(out.y + 0.35).normalize();
       const shade = Math.min(1, Math.max(0.14, 0.5 + 0.42 * normal.y + 0.25 * y));
-      b.card(p, right.multiplyScalar(half), up.multiplyScalar(half * (0.6 + 0.4 * h.flat)), normal, Math.floor(rand() * 2), shade, rand());
+      b.card(p, right.multiplyScalar(half), up.multiplyScalar(half * (0.6 + 0.4 * h.flat)), normal, Math.floor(leafy() * 2), shade, leafy());
     }
   }
-  return b.done();
+  return b.settle().done();
 }
 
 // a fan palm: a thin bare trunk, a round head of fronds and a skirt of dead ones under it
@@ -181,7 +240,8 @@ function palm(seed: number): TreeShape {
     side.y = (i % 2 ? 1 : -1) * long * 0.12 * squash;
     b.card(head.clone().addScaledVector(along, long * 0.52), side, along.clone().multiplyScalar(long * 0.5), along.clone().setY(along.y + 0.6).normalize(), 2 + (i % 2), dead ? 0.2 : 0.5 + 0.45 * (1 - k), rand());
   }
-  return { geometry: b.done(), low: [0.034, 0.052, 0.014], high: [0.068, 0.090, 0.024], bark: [0.135, 0.105, 0.075] };
+  const geometry = b.done();
+  return { geometry, fine: geometry, low: [0.034, 0.052, 0.014], high: [0.068, 0.090, 0.024], bark: [0.135, 0.105, 0.075] };
 }
 
 // a clump of cane: upright stalks packed close, straw colored low down and grey green on top, with the long leaves hanging over
@@ -196,30 +256,42 @@ function cane(seed: number): TreeShape {
     const at = new THREE.Vector3(Math.cos(turn) * far, tall * 0.5 - 0.01, Math.sin(turn) * far);
     b.card(at, right, lean.multiplyScalar(tall * 0.5), new THREE.Vector3(Math.cos(turn), 0.8, Math.sin(turn)).normalize(), 4 + (i % 2), 0.10, rand(), 1);
   }
-  return { geometry: b.done(), low: [0.150, 0.118, 0.070], high: [0.070, 0.086, 0.042], bark: [0.18, 0.14, 0.08], byHeight: true };
+  const geometry = b.done();
+  return { geometry, fine: geometry, low: [0.150, 0.118, 0.070], high: [0.070, 0.086, 0.042], bark: [0.18, 0.14, 0.08], byHeight: true };
 }
 
 // in the order of the pipeline's list of kinds, some have more than one look
 export const SHAPES_OF = [[0, 1, 2, 3], [4, 5], [6, 7], [8], [9, 10], [11], [12, 13], [14]];
 export function treeShapes(): TreeShape[] {
+  const both = (seed: number, h: Habit) => ({ geometry: clumpy(seed, h, 1), fine: clumpy(seed, h, FINE) });
   const pine = (seed: number): TreeShape => ({
-    geometry: clumpy(seed, { fork: 0.44, middle: 0.68, half: 0.32, clumps: 16, size: 0.40, cards: 13, trunk: 0.017, lean: 0.10, flat: 0.72 }),
+    ...both(seed, { fork: 0.44, middle: 0.68, half: 0.32, clumps: 16, size: 0.40, cards: 13, trunk: 0.017, lean: 0.10, flat: 0.72 }),
     low: [0.017, 0.036, 0.013], high: [0.040, 0.062, 0.018], bark: [0.080, 0.056, 0.042],
   });
   const eucalyptus = (seed: number): TreeShape => ({
-    geometry: clumpy(seed, { fork: 0.36, middle: 0.66, half: 0.35, clumps: 14, size: 0.33, cards: 11, trunk: 0.016, lean: 0.12, flat: 0.95 }),
+    ...both(seed, { fork: 0.36, middle: 0.66, half: 0.35, clumps: 14, size: 0.33, cards: 11, trunk: 0.016, lean: 0.12, flat: 0.95 }),
     low: [0.034, 0.050, 0.022], high: [0.072, 0.086, 0.038], bark: [0.250, 0.210, 0.165],
   });
   return [
     broadleaf(11, 1), broadleaf(29, 0.92), broadleaf(47, 1.08), broadleaf(83, 1), conifer(5, 1), conifer(17, 0.86), pine(21), pine(64),
-    { geometry: clumpy(33, { fork: 0.30, middle: 0.76, half: 0.20, clumps: 18, size: 0.46, cards: 13, trunk: 0.026, lean: 0.16, flat: 0.42 }), low: [0.012, 0.028, 0.012], high: [0.028, 0.046, 0.017], bark: [0.115, 0.100, 0.085] },
+    { ...both(33, { fork: 0.30, middle: 0.76, half: 0.20, clumps: 18, size: 0.46, cards: 13, trunk: 0.026, lean: 0.16, flat: 0.42 }), low: [0.012, 0.028, 0.012], high: [0.028, 0.046, 0.017], bark: [0.115, 0.100, 0.085] },
     eucalyptus(12), eucalyptus(77), palm(4), cane(8), cane(31),
-    { geometry: clumpy(52, { fork: 0.10, middle: 0.46, half: 0.50, clumps: 13, size: 0.52, cards: 12, trunk: 0.012, lean: 0.04, flat: 0.95 }), low: [0.034, 0.044, 0.016], high: [0.076, 0.080, 0.032], bark: [0.09, 0.07, 0.05] },
+    { ...both(52, { fork: 0.10, middle: 0.46, half: 0.50, clumps: 13, size: 0.52, cards: 12, trunk: 0.012, lean: 0.04, flat: 0.95 }), low: [0.034, 0.044, 0.016], high: [0.076, 0.080, 0.032], bark: [0.09, 0.07, 0.05] },
   ];
 }
 
-// paints six little pictures of foliage: two bunches of leaves, two needle branches, two sheaves of cane. red is how light it is, green is how warm its
-// color gets, the shader does the rest
+// the ray traced branches from models/leaves.py. they have to be here before the first tree gets built
+let branches: ImageBitmap | null = null;
+export async function loadLeaves() {
+  if (branches) return;
+  const res = await fetch(leaves);
+  if (!res.ok) throw new Error('could not load the leaves');
+  // the see through pixels hold a leaf color too, so nothing may multiply them away
+  branches = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
+// six pictures of foliage in one: two sprays of leaves, two needle branches, and two sheaves of cane painted here. red is how light it is,
+// green is how warm its color gets, the shader does the rest
 export function leafTexture(): THREE.DataTexture {
   const N = 1024, H = N / 2;
   const canvas = document.createElement('canvas');
@@ -227,56 +299,7 @@ export function leafTexture(): THREE.DataTexture {
   canvas.height = N * 1.5;
   const g = canvas.getContext('2d')!;
   const rand = rng(3);
-  for (let tile = 0; tile < 2; tile++) {
-    g.save();
-    g.beginPath();
-    g.rect(tile * H, 0, H, H);
-    g.clip();
-    // leaves pile up from the middle, darker ones first so the light ones sit on top
-    // they grow in a dozen sprigs that stick out unevenly, so a card never looks like a round disc
-    const sprigs = Array.from({ length: 22 }, (_, k) => {
-      const a = k * 2.4 + rand(), d = H * (0.05 + 0.31 * Math.sqrt(k / 22)) * (0.7 + 0.5 * rand());
-      return { x: tile * H + H / 2 + Math.cos(a) * d, y: H / 2 + Math.sin(a) * d, r: H * (0.055 + 0.06 * rand()) };
-    });
-    const many = 4200;
-    for (let i = 0; i < many; i++) {
-      const sprig = sprigs[Math.floor(rand() * sprigs.length)];
-      const a = rand() * 6.283, d = rand() ** 0.7 * sprig.r;
-      const x = sprig.x + Math.cos(a) * d, y = sprig.y + Math.sin(a) * d;
-      const l = 62 + 150 * (i / many) + 40 * (rand() - 0.5), warm = Math.round(90 + 130 * rand() * rand());
-      g.save();
-      g.translate(x, y);
-      g.rotate(rand() * 6.283);
-      // folded along the middle, one half catches more light than the other
-      const s = 5.5 + 4 * rand();
-      for (const k of [-1, 1]) {
-        g.fillStyle = `rgb(${Math.round(l + k * 16)},${warm},0)`;
-        g.beginPath();
-        g.moveTo(-s, 0);
-        g.quadraticCurveTo(0, k * s * 0.8, s, 0);
-        g.fill();
-      }
-      g.restore();
-    }
-    g.restore();
-  }
-  for (let tile = 0; tile < 2; tile++) {
-    // needles stick out of a middle stem that runs from one end of the tile to the other, the tip is at the far end
-    const x0 = tile * H + H / 2;
-    for (let i = 0; i < 2600; i++) {
-      const t = rand();
-      const y = H + H * (0.02 + 0.94 * t);
-      const reach = H * 0.44 * Math.sin(Math.min(1, t * 1.6 + 0.12) * 1.57) * (1 - t * 0.72) * (0.75 + 0.25 * Math.sin(t * 40 + tile * 2));
-      const side = rand() < 0.5 ? -1 : 1;
-      const from = rand() * 0.7, l = 100 + 140 * rand();
-      g.strokeStyle = `rgb(${l},${Math.round(80 + 80 * rand())},0)`;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(x0 + side * reach * from, y + reach * from * 0.35);
-      g.lineTo(x0 + side * reach * Math.min(1, from + 0.35), y + reach * (from + 0.35) * 0.42 + 4);
-      g.stroke();
-    }
-  }
+  if (branches) g.drawImage(branches, 0, 0);
   for (let tile = 0; tile < 2; tile++) {
     // the picture's top row is the card's bottom, so stalks start at 0 and the leaves arch over near the end
     const x0 = tile * H, y0 = N;

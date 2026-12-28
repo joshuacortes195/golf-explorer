@@ -33,7 +33,7 @@ const TREE_COLOR = /* glsl */ `
 ${LIGHT_GLSL}
 uniform vec3 leafLow, leafHigh, barkColor; uniform float byHeight;
 vec3 leafLight(vec3 n, float shade, float grey, float r, vec3 look, float sun) {
-  vec3 base = mix(leafLow, leafHigh, byHeight > 0.5 ? smoothstep(0.14, 0.52, shade) + (r - 0.5) * 0.3 : r);
+  vec3 base = mix(leafLow, leafHigh, byHeight > 0.5 ? smoothstep(0.14, 0.52, shade) + (r - 0.5) * 0.3 : 0.24 + 0.52 * r);
   float wrap = max((dot(n, sunDir) + 0.25) / 1.25, 0.0);
   // sun shining through the leaves when you look toward it
   float glow = pow(max(dot(-look, sunDir), 0.0), 3.0) * 0.6 * shade;
@@ -269,7 +269,7 @@ export class Trees {
       side: THREE.DoubleSide,
       defines: photo ? { PHOTO: '' } : {},
       uniforms: { ...shared, leaves: { value: this.leaves }, leafLow: { value: new THREE.Vector3(...shape.low) }, leafHigh: { value: new THREE.Vector3(...shape.high) }, barkColor: { value: new THREE.Vector3(...shape.bark) }, byHeight: { value: shape.byHeight ? 1 : 0 }, near: { value: 60 }, fade: { value: 1 }, cameraFrom: shared.eyeAt },
-      ...(photo ? { alphaToCoverage: true } : KEEP_ALPHA),
+      ...(photo ? {} : KEEP_ALPHA),
       vertexShader: /* glsl */ `
         attribute vec3 info;
         attribute vec4 spot; attribute vec3 look;
@@ -315,6 +315,11 @@ export class Trees {
             float on = abs(dot(face, normalize(from - vAt)));
             alpha = leaf.a - 0.45 * (1.0 - smoothstep(0.12, 0.42, on));
             alpha = clamp((alpha - 0.42) / max(fwidth(leaf.a), 0.001) + 0.5, 0.0, 1.0);
+            #ifdef PHOTO
+              // a leaf is there or it isn't. half see through edges inside the crown would come out glowing
+              if (alpha < 0.5) discard;
+              alpha = 1.0;
+            #endif
             if (alpha < 0.05) discard;
           }
           vec3 color;
@@ -453,7 +458,7 @@ export class Trees {
     renderer.setRenderTarget(out);
     renderer.clear();
     this.shapes.forEach((shape, k) => {
-      const mesh = new THREE.Mesh(shape.geometry, this.closeMaterial(shape, true));
+      const mesh = new THREE.Mesh(shape.fine, this.closeMaterial(shape, true));
       mesh.frustumCulled = false;
       mesh.layers.set(k);
       scene.add(mesh);
@@ -486,7 +491,7 @@ export class Trees {
     this.atlas.dispose();
     this.leaves.dispose();
     this.far.dispose();
-    for (const s of this.shapes) s.geometry.dispose();
+    for (const s of this.shapes) { s.geometry.dispose(); s.fine.dispose(); }
     for (const c of this.close) c.geometry.dispose();
     for (const m of this.materials) retire(m);
   }

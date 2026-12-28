@@ -23,6 +23,7 @@ import { Studio } from './studio.ts';
 import type { Look } from './custom.ts';
 import { wave } from './flag.ts';
 import { Terrain, groundY } from './terrain.ts';
+import { loadLeaves } from './treeShapes.ts';
 import { Trees } from './trees.ts';
 
 // how much work the picture is allowed to be, best first. pixel: most pixels per css pixel. near: metres of leafy trees.
@@ -198,6 +199,7 @@ export class Stage {
 
   // swaps in a course: grids to the gpu, maps baked, trees planted, flags up
   async setCourse(course: Course, land: Land) {
+    await loadLeaves();
     this.terrain?.dispose();
     this.trees?.dispose();
     this.maps?.dispose();

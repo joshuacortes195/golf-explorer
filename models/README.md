@@ -20,6 +20,7 @@ The clubs, ball, tee, flag and hole for the course explorer, modeled in Blender.
 | `build.py` | builds everything, saves the `.blend` files, exports the `.glb` files |
 | `check.py` | measures the exported files, looks for personal details in them, and fails if anything is wrong |
 | `render.py` | takes the studio pictures in `renders/` |
+| `leaves.py` | models branches leaf by leaf and ray traces the picture every tree on the courses gets its leaves from |
 
 The website loads the `.glb` files from `web/public/models/`, plus `models.json`, which lists them.
 
