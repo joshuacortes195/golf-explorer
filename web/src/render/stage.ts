@@ -179,7 +179,7 @@ export class Stage {
     setLight(id);
     const old = this.sky;
     if (old) this.scene.remove(old.mesh);
-    this.sky = buildSky(this.renderer, this.phone ? 512 : 1024);
+    this.sky = buildSky(this.renderer, this.phone ? 512 : 1024, id === 'painted');
     this.scene.add(this.sky.mesh);
     old?.dispose();
     this.mirror?.dispose();

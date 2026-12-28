@@ -13,6 +13,7 @@ import { Stage } from '../render/stage.ts';
 import { Arrival, wantsArrival } from './arrival.ts';
 import { readPlace, writePlace, type Place } from './link.ts';
 import { usualTee } from '../course/tees.ts';
+import { loadPainting } from '../render/sky.ts';
 import { getState, saveSettings, setState, type Mode, type State } from './store.ts';
 import { far, scoreName, short } from './words.ts';
 
@@ -76,6 +77,7 @@ export class Game {
     setState({ courses });
     const known = courses.find((c) => c.id === asked);
     const { still } = this.stage.rig;
+    if (getState().light === 'painted') await loadPainting();
     if (getState().light !== 'golden') this.stage.setMood(getState().light);
     const arrive = wantsArrival({ search: location.search, still, hidden: document.hidden, shelf: () => sessionStorage });
     await this.load(known?.id ?? courses[0].id, arrive);
@@ -528,6 +530,7 @@ export class Game {
     saveSettings();
     // a breath first, so the button shows it was pressed
     await pause();
+    if (light === 'painted') await loadPainting();
     this.stage.setMood(light);
     this.stale = true;
     this.relighting = false;

@@ -4,15 +4,24 @@ import { mood } from './light.ts';
 import { SUN, retire, shared } from './shared.ts';
 import paintedSky from './painted-sky.webp';
 
-// the painted sunset, when the link asks for it. it loads ahead of the sky, which only gets drawn once
-export const painted = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sky') === 'painted';
-const painting = painted ? await new THREE.TextureLoader().loadAsync(paintedSky) : null;
-if (painting) { painting.colorSpace = THREE.SRGBColorSpace; painting.wrapS = THREE.MirroredRepeatWrapping; painting.anisotropy = 8; }
+// the painted sunset. it has to be here before the sky gets drawn, which only happens once per time of day.
+// when it can't load, that time of day gets the normal sky with the same light
+let painting: THREE.Texture | null = null;
+export async function loadPainting() {
+  if (painting) return;
+  try {
+    const map = await new THREE.TextureLoader().loadAsync(paintedSky);
+    map.colorSpace = THREE.SRGBColorSpace;
+    // it covers half the way around and then runs back mirrored, so it has no seam
+    map.wrapS = THREE.MirroredRepeatWrapping;
+    painting = map;
+  } catch { /* the normal sky it is */ }
+}
 
 // the physical sky is slow to work out for every pixel of every frame, so it's drawn once into the six sides of a box and the
 // box gets shown from then on. the water mirrors the same box
 
-export function buildSky(renderer: THREE.WebGLRenderer, size: number) {
+export function buildSky(renderer: THREE.WebGLRenderer, size: number, painted = false) {
   const sky = new Sky();
   sky.scale.setScalar(1000);
   const u = sky.material.uniforms;
@@ -52,7 +61,7 @@ export function buildSky(renderer: THREE.WebGLRenderer, size: number) {
   paint.renderOrder = 1;
   scene.add(paint);
   // the painting covers the physical sky, turned so its sun sits where the real one is
-  const cover = painting && new THREE.Mesh(new THREE.SphereGeometry(90, 64, 32), new THREE.ShaderMaterial({
+  const cover = painted && painting && new THREE.Mesh(new THREE.SphereGeometry(90, 64, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthTest: false, depthWrite: false,
     uniforms: { map: { value: painting }, sunDir: shared.sunDir, gain: { value: mood.gain }, top: { value: new THREE.Vector3(0.269, 0.254, 0.399) } },
     vertexShader: 'varying vec3 vWay; void main() { vWay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

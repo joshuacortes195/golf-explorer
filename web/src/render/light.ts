@@ -3,6 +3,7 @@ import { SUN, shared } from './shared.ts';
 
 // the moods you can look at a course in. each one is a place for the sun plus the colors that go with it
 export const MOODS = [
+  { id: 'painted', name: 'Painted sunset' },
   { id: 'golden', name: 'Golden hour' },
   { id: 'afternoon', name: 'Afternoon' },
   { id: 'dawn', name: 'Misty dawn' },
@@ -26,12 +27,15 @@ type Light = {
   low: Rgb; high: Rgb;
 };
 
-const LIGHTS: Record<Mood, Light> = {
-  golden: {
+// low and warm, so the grass matches the sky in the picture
+const GOLDEN: Light = {
     up: 17, way: 250, sun: [5.6, 3.55, 1.95], sky: [0.44, 0.50, 0.70], bounce: [0.23, 0.19, 0.10], haze: 0.00022, mist: 0.0011, deep: 9,
     air: 2.6, dust: 0.0042, cloud: 0.36, gain: 0.24, rays: 0.60, vivid: 1.05, darks: [0.93, 0.98, 1.09], brights: [1.05, 1.0, 0.93],
     low: [2.35, 0.86, 0.24], high: [0.52, 0.82, 1.35],
-  },
+};
+const LIGHTS: Record<Mood, Light> = {
+  golden: GOLDEN,
+  painted: { ...GOLDEN, up: 15, sun: [5.7, 3.35, 1.8], sky: [0.54, 0.46, 0.64], cloud: 0.2 },
   afternoon: {
     up: 33, way: 232, sun: [3.6, 3.0, 2.2], sky: [0.46, 0.56, 0.72], bounce: [0.20, 0.22, 0.12], haze: 0.00015, mist: 0, deep: 9,
     air: 1.35, dust: 0.0035, cloud: 0.34, gain: 0.42, rays: 0.3, vivid: 0.96, darks: [0.98, 1.0, 1.03], brights: [1.01, 1.0, 0.98],
