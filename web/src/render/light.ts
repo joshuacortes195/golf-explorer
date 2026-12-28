@@ -3,6 +3,7 @@ import { SUN, shared } from './shared.ts';
 
 // the moods you can look at a course in. each one is a place for the sun plus the colors that go with it
 export const MOODS = [
+  { id: 'clear', name: 'Clear evening' },
   { id: 'painted', name: 'Painted sunset' },
   { id: 'golden', name: 'Golden hour' },
   { id: 'afternoon', name: 'Afternoon' },
@@ -34,6 +35,12 @@ const GOLDEN: Light = {
     low: [2.35, 0.86, 0.24], high: [0.52, 0.82, 1.35],
 };
 const LIGHTS: Record<Mood, Light> = {
+  // the plain one: what a camera would see on a clear day, nothing pushed
+  clear: {
+    up: 24, way: 246, sun: [5.0, 4.05, 2.95], sky: [0.36, 0.46, 0.66], bounce: [0.15, 0.15, 0.10], haze: 0.00012, mist: 0, deep: 9,
+    air: 1.7, dust: 0.0030, cloud: 0.30, gain: 0.34, rays: 0.3, vivid: 0.90, darks: [0.96, 1.0, 1.06], brights: [1.03, 1.0, 0.96],
+    low: [1.35, 0.98, 0.76], high: [0.78, 0.92, 1.12],
+  },
   golden: GOLDEN,
   painted: { ...GOLDEN, up: 15, sun: [5.7, 3.35, 1.8], sky: [0.54, 0.46, 0.64], cloud: 0.2 },
   afternoon: {

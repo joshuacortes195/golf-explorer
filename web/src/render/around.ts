@@ -36,18 +36,30 @@ export function buildSea(level: number): THREE.Mesh {
         vec3 to = vAt - cameraPosition;
         float d = length(to);
         vec3 look = -to / d;
-        // swell and chop at three sizes, each one fades before it gets smaller than a pixel
         vec2 p = vAt.xz;
+        // real waves: a dozen of them, each running its own way at its own speed, the way deep water does it. the noise bends them, so
+        // no pattern ever repeats. each one fades out before it gets smaller than a pixel
+        vec2 bent = p + (texture2D(noiseMap, p / 900.0).bg - 0.5) * 90.0 + (texture2D(noiseMap, p / 210.0 + 0.3).bg - 0.5) * 16.0;
+        vec2 sea = vec2(0.0); float long_ = 46.0, turn = 0.9, rough_ = 0.0;
+        for (int i = 0; i < 12; i++) {
+          vec2 way = vec2(cos(turn), sin(turn)); float k = 6.2832 / long_, keep = exp(-pow(d / (long_ * 170.0), 2.0));
+          float a = dot(way, bent) * k + sqrt(9.8 * k) * time + float(i) * 1.7;
+          // sharp tops and wide valleys
+          float s = 0.066 * exp(sin(a) - 1.0) * cos(a) * 1.6;
+          sea += way * s * keep; rough_ += 0.0011 * (1.0 - keep);
+          long_ *= 0.73; turn += 2.4 * sin(float(i) * 12.99) * 0.55;
+        }
         vec2 swell = texture2D(noiseMap, p / 640.0 + time * vec2(0.004, 0.002)).gb - 0.5;
         vec2 wave = texture2D(noiseMap, p / 150.0 - time * vec2(0.008, 0.005)).gb - 0.5;
         vec2 chop = texture2D(noiseMap, p / 37.0 + time * vec2(0.02, -0.011)).rg - 0.5;
-        vec2 tilt = swell * 0.07 + wave * 0.10 * exp(-d / 5000.0) + chop * 0.12 * exp(-d / 900.0);
+        vec2 tilt = swell * 0.03 + wave * 0.03 * exp(-d / 5000.0) + chop * 0.03 * exp(-d / 500.0) + sea;
         vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
         vec3 r = reflect(-look, n);
         r.y = abs(r.y) + 0.05;
-        vec3 sky = textureCube(skyMap, vec3(-r.x, r.y, r.z)).rgb * 0.36;
+        // far off the waves are too small to see, so the mirror gets blurry instead
+        vec3 sky = textureLod(skyMap, vec3(-r.x, r.y, r.z), 1.0 + rough_ * 260.0).rgb * 0.34;
         // rough water never gets as mirror like as the plain formula says, waves tilt toward you
-        float shine = 0.02 + 0.55 * pow(1.0 - max(dot(look, n), 0.0), 5.0);
+        float shine = 0.02 + 0.72 * pow(1.0 - max(dot(look, n), 0.0), 5.0);
         // paler and greener close to the shore
         vec4 land = textureLod(farLand, p / (farInfo.xy * farInfo.z) + 0.5, 2.0);
         float shore = 1.0 - land.b;
@@ -73,9 +85,13 @@ export function buildSea(level: number): THREE.Mesh {
           }
           // foam at the edge and two or three lines of breakers rolling in
           float line = fract(far_ / 19.0 + time * 0.055 + swell.x * 2.4);
-          float roll = smoothstep(0.62, 0.93, line) * (1.0 - smoothstep(0.93, 1.0, line)) * (1.0 - smoothstep(18.0, 50.0, far_)) * smoothstep(-0.12, 0.12, wave.x + chop.x * 0.8 + 0.08);
+          float roll = smoothstep(0.70, 0.95, line) * (1.0 - smoothstep(0.95, 1.0, line)) * (1.0 - smoothstep(8.0, 34.0, far_)) * smoothstep(-0.02, 0.16, wave.x + chop.x * 0.8);
           float wash = 1.0 - smoothstep(1.5, 6.0, far_ + chop.y * 9.0);
-          surf = mix(max(roll, wash) * 1.5, surf, smoothstep(900.0, 1800.0, d));
+          // foam is bubbles, not paint: it breaks up into lace as it thins out
+          vec4 lace = texture2D(noiseMap, p / 7.3 + swell * 0.6 + time * 0.006), fizz = texture2D(noiseMap, p / 2.1 - time * 0.01);
+          float hole = lace.g * 0.6 + fizz.g * 0.4;
+          roll *= smoothstep(0.30, 0.62, hole + roll * 0.35); wash *= smoothstep(0.22, 0.60, hole + wash * 0.4);
+          surf = mix(max(roll, wash) * 1.4, surf, smoothstep(900.0, 1800.0, d));
           color = mix(color, vec3(0.045, 0.190, 0.180), 0.45 * (1.0 - smoothstep(0.0, 60.0, far_)) * (1.0 - smoothstep(900.0, 1800.0, d)));
         }
         color = mix(color, vec3(0.75, 0.78, 0.78), clamp(surf, 0.0, 1.5) * 0.55 * mix(0.6, 1.0, cloud));

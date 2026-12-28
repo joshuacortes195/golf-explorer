@@ -108,7 +108,7 @@ export class Studio {
           vec2 p = (vP - middle - vec2(0.0, 0.15)) * vec2(max(aspect, 1.0), max(1.0, 1.0 / aspect));
           float glow = exp(-dot(p, p) * 0.75);
           vec3 c = mix(vec3(0.0030, 0.0075, 0.0050), vec3(0.030, 0.056, 0.040), glow);
-          c = mix(c, mix(vec3(0.60, 0.585, 0.545), vec3(0.86, 0.845, 0.80), glow), bright);
+          c = mix(c, mix(vec3(0.52, 0.51, 0.485), vec3(0.80, 0.79, 0.755), glow), bright);
           // a hair of noise, so the dark fade doesn't show bands
           c += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 700.0;
           gl_FragColor = vec4(c, 1.0);
@@ -126,7 +126,28 @@ export class Studio {
       fragmentShader: 'varying vec2 vP; uniform float power; void main() { gl_FragColor = vec4(0.0, 0.004, 0.002, power * exp(-dot(vP, vP) * 5.0)); }',
     }));
     this.scene.add(this.shade);
+    // the polished floor: the same club again upside down, seen through the floor, and a shadow from the big lamp
+    this.under.scale.y = -1;
+    this.twin.add(this.twinSpin); this.under.add(this.twin);
+    this.scene.add(this.under, this.floor, this.catcher, key.target);
+    this.floor.renderOrder = 1; this.catcher.renderOrder = 2;
+    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 9; key.shadow.blurSamples = 20; key.shadow.bias = -0.0004;
+    const s = key.shadow.camera; s.left = s.bottom = -0.35; s.right = s.top = 0.35; s.near = 0.5; s.far = 9;
   }
+  private readonly under = new THREE.Group(); private readonly twin = new THREE.Group(); private readonly twinSpin = new THREE.Group();
+  private readonly floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { bright: { value: 0 }, wide: { value: 1 } },
+    vertexShader: 'varying vec3 vAt; void main() { vec4 q = modelMatrix * vec4(position, 1.0); vAt = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }',
+    fragmentShader: `varying vec3 vAt; uniform float bright, wide;
+      void main() {
+        // clearer the flatter you look across it, and fading into the room further out
+        float flat_ = 1.0 - normalize(cameraPosition - vAt).y, r = length(vAt.xz);
+        gl_FragColor = vec4(mix(vec3(0.010, 0.020, 0.015), vec3(0.60, 0.59, 0.565), bright), mix(0.90, 0.60, pow(flat_, 3.0)));
+        gl_FragColor.a *= 1.0 - smoothstep(0.35, 1.0, r / wide);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  private readonly catcher = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
   private readonly backdrop: THREE.ShaderMaterial;
   private readonly key: THREE.DirectionalLight;
   private readonly lamps: THREE.Texture;
@@ -137,10 +158,10 @@ export class Studio {
   private light(bright: boolean, dark = false) {
     if (bright) this.room ??= bakeRoom(this.renderer);
     this.scene.environment = bright ? this.room : this.lamps;
-    this.scene.environmentIntensity = bright ? (dark ? 2 : 1.05) : 1.15;
-    this.key.intensity = bright ? 0.5 : 1.6;
-    this.backdrop.uniforms.bright.value = bright ? 1 : 0;
-    (this.shade.material as THREE.ShaderMaterial).uniforms.power.value = bright ? 0.3 : 0.62;
+    this.scene.environmentIntensity = bright ? (dark ? 1.7 : 0.95) : 1.15;
+    this.key.intensity = bright ? 1.3 : 1.9;
+    this.backdrop.uniforms.bright.value = this.floor.material.uniforms.bright.value = bright ? 1 : 0;
+    (this.shade.material as THREE.ShaderMaterial).uniforms.power.value = bright ? 0.34 : 0.5;
   }
 
   // swaps in a club or the ball. the head sits at zero, the shaft goes up and out of the picture until you zoom out
@@ -194,7 +215,12 @@ export class Studio {
     holder.add(object);
     // leans the way it does in play
     if (!isBall) holder.rotation.x = -((90 - (model.info.lie ?? 62)) * Math.PI) / 180;
+    object.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true; });
     this.spin.add(holder);
+    // the one in the floor shares everything with the real one, so it gets dropped, never thrown away
+    this.twinSpin.clear();
+    this.twinSpin.add(holder.clone());
+    this.twinSpin.traverse((o) => { o.castShadow = false; });
     this.head = Math.max(size.x, size.y, size.z);
     this.length = isBall ? 0 : model.info.length;
     this.headY = size.y;
@@ -204,6 +230,12 @@ export class Studio {
     if (!isBall) this.hands.applyAxisAngle(new THREE.Vector3(1, 0, 0), holder.rotation.x);
     this.shade.position.y = -size.y * 0.72 - 0.012;
     this.shade.scale.set(this.head * 1.5, 1, this.head * 1.5);
+    const low = -size.y * 0.5 - 0.006, wide = this.head * 9;
+    this.shade.position.y = low + 0.0006;
+    this.under.position.y = low * 2;
+    this.floor.position.y = low; this.catcher.position.y = low + 0.0003;
+    this.floor.scale.set(wide, 1, wide); this.catcher.scale.set(wide, 1, wide);
+    this.floor.material.uniforms.wide.value = wide;
     if (keep) return;
     this.wantGrip = this.gripped = 0;
     this.wantSpan = this.head * 2.1;
@@ -272,6 +304,7 @@ export class Studio {
     camera.updateMatrixWorld();
     this.backdrop.uniforms.aspect.value = aspect;
     (this.backdrop.uniforms.middle.value as THREE.Vector2).set(-right, bottom);
-    this.shade.visible = this.pitch > 0 && this.over < 0.05;
+    this.shade.visible = this.under.visible = this.floor.visible = this.catcher.visible = this.pitch > 0 && this.over < 0.05;
+    this.twinSpin.rotation.y = this.yaw;
   }
 }

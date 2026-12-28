@@ -588,7 +588,9 @@ export class Stage {
   private draw(dt: number) {
     if (this.inStudio && this.studio) {
       this.studio.update(dt, SCREEN.x / SCREEN.y);
+      this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.VSMShadowMap;
       this.renderer.render(this.studio.scene, this.studio.camera);
+      this.renderer.shadowMap.enabled = false;
       return;
     }
     shared.time.value += this.still ? 0 : dt;
@@ -616,7 +618,7 @@ export class Stage {
 
   // draws the scene, through the finishing pass when this level has one
   private paint() {
-    if (this.film) this.post.render(this.renderer, this.scene, this.rig.camera);
+    if (this.film) { this.post.still = this.still; this.post.render(this.renderer, this.scene, this.rig.camera); }
     else this.renderer.render(this.scene, this.rig.camera);
   }
 

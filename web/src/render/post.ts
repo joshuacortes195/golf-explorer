@@ -14,6 +14,8 @@ export class Post {
   readonly target: THREE.WebGLRenderTarget;
   // true when the rays' picture is new and still has to be wiped
   private dark = true;
+  // what the camera saw one frame ago, for motion blur. still turns it off
+  private readonly before = new THREE.Matrix4(); private readonly stood = new THREE.Vector3(1e9, 0, 0); still = false;
   // how much the scene itself took to draw, the passes after it would overwrite that
   drawn = { calls: 0, triangles: 0 };
   private readonly touch: THREE.WebGLRenderTarget;
@@ -131,9 +133,16 @@ export class Post {
 
     this.finish = pass(/* glsl */ `
       varying vec2 vUv; uniform sampler2D map, touch, glow, beams;
-      uniform vec3 sunColor, darks, brights; uniform float vivid;
+      uniform vec3 sunColor, darks, brights; uniform float vivid, shutter; uniform mat4 was; uniform highp sampler2D depth;
       void main() {
         vec3 c = max(texture2D(map, vUv).rgb, 0.0);
+        if (shutter > 0.0) {
+          // where this spot was one frame ago, and a smear along the way from there
+          vec4 q = was * vec4(vec3(vUv, textureLod(depth, vUv, 0.0).r) * 2.0 - 1.0, 1.0);
+          vec2 way = q.w > 0.0 ? (vUv - (q.xy / q.w * 0.5 + 0.5)) * shutter : vec2(0.0); float far_ = length(way);
+          way *= min(1.0, 0.05 / max(far_, 1e-5));
+          if (far_ > 0.0015) { float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); c = vec3(0.0); for (int i = 0; i < 8; i++) c += min(texture2D(map, vUv + way * ((float(i) + j) / 8.0 - 0.5)).rgb, vec3(20.0)); c /= 8.0; }
+        }
         float open = texture2D(touch, vUv).r;
         // closed in spots keep a little color, pure grey dirt looks painted on
         c *= mix(vec3(open), vec3(1.0), (1.0 - open) * vec3(0.10, 0.14, 0.06));
@@ -157,7 +166,7 @@ export class Post {
         // half a step of noise, or the sky shows bands
         gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       }`, { map: { value: this.target.texture }, touch: { value: this.calm.texture }, glow: { value: this.glow[0].texture }, beams: { value: this.beams.texture }, sunColor: shared.sunColor,
-      vivid: { value: 1 }, darks: { value: new THREE.Vector3() }, brights: { value: new THREE.Vector3() } });
+      vivid: { value: 1 }, shutter: { value: 0 }, was: { value: new THREE.Matrix4() }, depth: { value: this.target.depthTexture }, darks: { value: new THREE.Vector3() }, brights: { value: new THREE.Vector3() } });
   }
 
   // same size as the canvas, the helpers are smaller. samples is how many times each pixel's edges get checked
@@ -212,6 +221,11 @@ export class Post {
       this.dark = false;
     }
     const look = this.finish.uniforms;
+    // a jump to another view has no smear, and neither does a still camera
+    const now = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), stepped = this.stood.distanceTo(camera.position);
+    look.shutter.value = this.still || stepped > 25 ? 0 : 0.5;
+    look.was.value.copy(this.before).multiply(now.clone().invert());
+    this.before.copy(now); this.stood.copy(camera.position);
     look.vivid.value = mood.vivid;
     look.darks.value.set(...mood.darks);
     look.brights.value.set(...mood.brights);

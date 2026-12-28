@@ -287,7 +287,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
           vec3 seen = texture(photoMap, vec3(wide, 1.0)).rgb;
           if (beyond < 1.0) seen = mix(texture(photoMap, vec3(uv, 0.0)).rgb, seen, beyond);
           float grey = dot(seen, vec3(0.3, 0.6, 0.1));
-          seen = max(mix(vec3(grey), seen, 1.32), 0.0) * vec3(0.90, 0.92, 0.80);
+          seen = max(mix(vec3(grey), seen, 1.12), 0.0) * vec3(0.90, 0.92, 0.80);
           vec2 last = abs(wide - 0.5) * 2.0;
           float known = 1.0 - smoothstep(0.86, 0.98, max(last.x, last.y));
           vec3 detailed = seen * (0.80 + 0.40 * mid.g) * mix(1.0, 0.66 + 0.68 * fine.g, close);
@@ -339,6 +339,7 @@ function groundMaterial(error: THREE.Texture | null, errorScale: number): THREE.
         // some straw and some fresh growth, so a fairway isn't one flat green
         color *= mix(vec3(1.0), mix(vec3(0.90, 0.98, 0.92), vec3(1.16, 1.02, 0.86), smoothstep(0.35, 0.65, slow.b * 0.6 + mid.b * 0.4)), 0.8);
 
+        color = mix(color, turf(color), 1.0 - bare * 0.7);
         // cart path, pale concrete with worn grass at the sides
         color = mix(color, vec3(0.235, 0.215, 0.180) * (0.85 + 0.3 * fine.g), path);
 

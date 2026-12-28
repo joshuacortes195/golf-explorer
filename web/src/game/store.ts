@@ -72,7 +72,7 @@ let state: State = {
   screen: 'loading', progress: 0, arriving: null, loadingText: 'Getting the course', problem: null, courses: [], course: null, made: false,
   hole: 0, mode: 'orbit', tee: 0, panel: null, guide: null, moved: null, fromTee: 0, read: null, spot: null, bag: null, shop: false, specs: {}, club: 0, power: 1, carry: 0, lift: false, busy: false, lie: '',
   toPin: 0, rise: 0, strokes: 0, scores: [], holed: false, note: null, wind: 0, windWay: 0, windSeen: 0,
-  yards: true, stimp: 10, windMax: 4, puttLine: true, light: 'painted', errorMap: false, hasError: false,
+  yards: true, stimp: 10, windMax: 4, puttLine: true, light: 'clear', errorMap: false, hasError: false,
 };
 const listeners = new Set<() => void>();
 
@@ -103,7 +103,7 @@ export function loadSettings() {
     const n = (k: string, lo: number, hi: number, d: number) => (typeof v[k] === 'number' && v[k] >= lo && v[k] <= hi ? v[k] : d);
     setState({
       yards: v.yards !== false, puttLine: v.puttLine !== false,
-      stimp: n('stimp', 6, 14, 10), windMax: n('windMax', 0, 12, 4), light: isMood(v.light) ? v.light : 'painted',
+      stimp: n('stimp', 6, 14, 10), windMax: n('windMax', 0, 12, 4), light: isMood(v.light) ? v.light : 'clear',
     });
   } catch { /* private windows can't save, the defaults are fine */ }
 }

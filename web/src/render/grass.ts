@@ -79,9 +79,9 @@ export class Grass {
           // the same photo color as the ground it grows out of
           if (photoOn > 0.5) {
             vec3 seen = textureLod(photoMap, vec3(p / (halfSize * 2.0) + 0.5, 0.0), 1.0).rgb;
-            root = mix(root, max(mix(vec3(dot(seen, vec3(0.3, 0.6, 0.1))), seen, 1.32), 0.0) * vec3(0.90, 0.92, 0.80), 0.8);
+            root = mix(root, max(mix(vec3(dot(seen, vec3(0.3, 0.6, 0.1))), seen, 1.12), 0.0) * vec3(0.90, 0.92, 0.80), 0.8);
           }
-          vec3 base = root * (0.55 + 0.75 * bend) * (0.85 + 0.4 * r2);
+          vec3 base = turf(root) * (0.55 + 0.75 * bend) * (0.85 + 0.4 * r2);
           vColor = base * (sunColor * sun * (max(dot(n, sunDir), 0.0) + through) + ambientAt(n) * (0.45 + 0.55 * bend) * (1.0 - 0.6 * shade.g));
           gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0);
         }`,

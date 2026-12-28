@@ -153,6 +153,8 @@ vec3 addHaze(vec3 color, vec3 at) {
 // the rough's color at a point, shared so the blades match the ground they stand on
 export const ROUGH_GLSL = /* glsl */ `
 uniform sampler2D noiseMap;
+// real turf is duller and yellower than people think. pulls every grass color toward what a camera measures
+vec3 turf(vec3 c) { return mix(vec3(dot(c, vec3(0.25, 0.65, 0.10))), c, 0.82) * vec3(1.02, 0.92, 1.0); }
 vec3 roughColor(vec2 p) {
   float big = textureLod(noiseMap, p / 210.0, 0.0).b;
   float mid = textureLod(noiseMap, p / 34.0, 1.0).b;
