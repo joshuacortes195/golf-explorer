@@ -47,9 +47,9 @@ export function Menu({ game }: { game: Game }) {
         <div className="row">
           <button type="button" className="button solid" onClick={() => game.explore('orbit')}>Open the guide</button>
           <button type="button" className="button" onClick={() => game.play()}>Play it</button>
-          <button type="button" className="button" onClick={() => game.openShop()}>Clubs and fitting</button>
           <button type="button" className="button icon" aria-label="About the ground data" onClick={() => setState({ panel: 'data' })}><Icon name="info" /></button>
         </div>
+        <button type="button" className="button build-club" onClick={() => game.openShop()}><strong>Build a club</strong><span>Pick a real head, shaft, grip and finish, or get fitted</span></button>
       </div>
       <Credits />
     </main>

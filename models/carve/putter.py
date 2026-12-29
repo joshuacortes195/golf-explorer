@@ -254,8 +254,71 @@ def df3(out):
     k.finish("df3", solid, look, out)
 
 
+# the bar shape blade putters share: a tall rail behind the face, a low shelf, heel and toe blocks in two steps, and a post that steps the shaft forward
+def bar(k, W=60.0, soft=1.0, back=27.5):
+    b, s = k.block, k.sheet
+    x2, z2 = np.broadcast_arrays(b.x[:, 0, :], b.z[:, 0, :])
+    flat = lambda pts, r: s.read(s.outline(rounded(pts, r)), x2, z2)[:, None, :]
+    whole = flat([(-W, -3), (W, -3), (W, 13), (W - 1.5, back), (-W + 1.5, back), (-W, 13)], [0.8, 0.8, 3, 6 * soft, 6 * soft, 3])
+    rail = flat([(-W, -3), (W, -3), (W, 9.4), (-W, 9.4)], 0.8)
+    sole = 0.0016 * b.x ** 2 / 2 + 0.006 * (b.z - 12) ** 2 / 2
+    body = slab(rail, b.y, sole, 25.6, 0.9 * soft)
+    body = np.minimum(body, slab(whole, b.y, sole, 6.4, 1.2 * soft))
+    for sx in (1, -1):
+        low = flat([(sx * 31, 4), (sx * W, 4), (sx * W, 13), (sx * (W - 1.5), back), (sx * 36, back), (sx * 31, 21)][::sx], [2, 0.8, 3, 6 * soft, 3, 2][::sx])
+        high = flat([(sx * 30.5, 4), (sx * W, 4), (sx * W, 13), (sx * (W - 0.6), 18.6), (sx * 33, 18.6), (sx * 30.5, 15)][::sx], 1.6)
+        body = join(body, slab(low, b.y, 1.0, 10.6, 1.8 * soft), 1.4)
+        body = join(body, slab(high, b.y, 1.0, 17.6, 1.6 * soft), 2.4)
+    return both(body, -(b.z - b.y * LOFT), 0.5)
+
+
+def pld_anser(out):
+    k = Putter((-64, -2, -14), (63, 30, 32), foot=(-26.0, -4.5), top=76)
+    b = k.block
+    body = bar(k, W=59.0, soft=1.25)
+    # the neck: a slim post, a step, and a fat collar on the shaft's line
+    post_x = -41.5
+    post = both(np.maximum(np.abs(b.x - post_x) - 4.3, 18.0 - b.y), both(np.abs(b.z - 7.0) - 4.4, b.y - 59, 1.4), 1.6)
+    step = both(np.abs(b.x - post_x - 1.0) - 4.6, both(np.abs(b.z - 1.4) - 9.4, np.abs(b.y - 54.6) - 4.4, 1.6), 1.6)
+    collar = rod(b.x, b.y, b.z, k.foot + k.up * 53, k.rim, 6.6, 6.4)
+    body = join(body, join(join(post, step, 1.4), collar, 3.4), 3.0)
+
+    pld = Art((-64, -2), (64, 30), 24).words("PLD", (-48.5, 14.5), 4.6, "Futura.ttc", turn=0, wide=1.35)
+    back = Art((-64, -2), (64, 30), 24).words("PING", (0, 18.2), 6.0, "Arial Black.ttf", turn=0, wide=1.12)
+    tiny = Art((-64, -2), (64, 30), 24).words("PUTTING LAB DESIGN", (0, 11.6), 1.7, "Arial.ttf", turn=0, wide=1.2, track=0.2)
+    under = Art((-64, -8), (64, 34), 24).words("ANSER", (47, 22), 2.7, "Futura.ttc", turn=0, wide=1.5, track=0.12)
+    P, B, T, U = (a.sheet(0.02) for a in (pld, back, tiny, under))
+    white = (0.80, 0.80, 0.78)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        # a dark matte finish over milled steel
+        paint = k.base(p, (0.040, 0.041, 0.040), 0.42, 0.85)
+        paint["rough"] += 0.02 * grain.read(x + z, y + z, 0.2)
+        paint["height"] += 0.0025 * grain.read(x + z * 0.7, y + z * 0.7, 0.16)
+        flat_top = (n[:, 1] > 0.9) & (y > 5) & (y < 27)
+        paint["height"] += 0.003 * np.sin(z * 2 * np.pi / 0.55) * flat_top
+        # deep milling: two sets of arcs that cross into little diamonds
+        front = (z - y * LOFT < 0.3) & (y < 26)
+        plain = np.clip((np.abs(x + 48.5) - 8.6) / 0.2, 0, 1)
+        for sx in (1, -1):
+            arc = np.hypot(x - sx * 95, y + 40) * 2 * np.pi / 1.45
+            paint["height"] -= 0.055 * np.clip(np.sin(arc), 0, 1) * front * plain
+        cut = np.clip(np.sin(np.hypot(x - 95, y + 40) * 2 * np.pi / 1.45), 0, 1) * np.clip(np.sin(np.hypot(x + 95, y + 40) * 2 * np.pi / 1.45), 0, 1)
+        paint["color"] *= (1 - 0.45 * cut * front * plain)[:, None]
+        # the letters are mirrored for whoever looks at the face, since that's from the other side
+        k.over(paint, pld.read(P, -97 - x, y) * front, white, rough=0.5, metal=0, height=-0.1)
+        wall = (n[:, 2] > 0.8) & (z > 8) & (z < 11) & (y > 6)
+        k.over(paint, back.read(B, x, y) * wall, white, rough=0.5, metal=0, height=-0.12)
+        k.over(paint, tiny.read(T, x, y) * wall, (0.012, 0.012, 0.012), rough=0.6, height=-0.1)
+        k.over(paint, (np.abs(x) < 0.75) & (n[:, 1] > 0.5) & (z > 10.4) & (y < 9), white, rough=0.55, metal=0, height=-0.15)
+        k.over(paint, under.read(U, x, z) * (n[:, 1] < -0.6), white, rough=0.5, metal=0, height=-0.1)
+        return paint
+    k.finish("pld-anser", body, look, out)
+
+
 FONT = "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc"
-HEADS = {"newport2": newport2, "spider-tour-x": spider, "df3": df3}
+HEADS = {"newport2": newport2, "spider-tour-x": spider, "df3": df3, "pld-anser": pld_anser}
 
 if __name__ == "__main__":
     # a folder, then the names to carve. all of them without any

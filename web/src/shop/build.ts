@@ -1,4 +1,4 @@
-import { GRIPS, GRIP_COLORS, HEADS, SHAFTS, type Flex, type Grip, type Head, type Kind, type Option, type Shaft } from './catalog.ts';
+import { FERRULES, GRIPS, GRIP_COLORS, HEADS, SHAFTS, type Finish, type Flex, type Grip, type Head, type Kind, type Option, type Shaft } from './catalog.ts';
 
 // one club someone put together. it only holds ids and picks, so it saves small and old saves can be checked
 export type Build = {
@@ -7,6 +7,8 @@ export type Build = {
   grip: string; size: number; color: number;
   // inches longer or shorter than standard, and degrees more upright (irons and wedges)
   longer: number; upright: number;
+  // which finish the head has, and the color of the little collar above it
+  finish: number; ferrule: number;
 };
 
 export const headsOf = (kind: Kind) => HEADS.filter((h) => h.kind === kind);
@@ -14,13 +16,14 @@ export const shaftsOf = (kind: Kind) => SHAFTS.filter((s) => s.kinds.includes(ki
 export const gripsOf = (kind: Kind) => GRIPS.filter((g) => (kind === 'putter') === !!g.putter);
 const pick = <T>(list: readonly T[], i: number): T => list[Math.min(list.length - 1, Math.max(0, Math.round(i) || 0))];
 
-export type Parts = { head: Head; option: Option; shaft: Shaft; flex: Flex; grip: Grip; size: Grip['sizes'][number]; color: string };
+export type Parts = { head: Head; option: Option; shaft: Shaft; flex: Flex; grip: Grip; size: Grip['sizes'][number]; color: string; finish: Finish; ferrule: string };
+const PLAIN: Finish = { name: 'Stock', tint: '#ffffff' };
 // the real parts behind a build
 export function partsOf(b: Build): Parts {
   const head = HEADS.find((h) => h.id === b.head) ?? HEADS[0];
   const shaft = shaftsOf(head.kind).find((s) => s.id === b.shaft) ?? shaftsOf(head.kind)[0];
   const grip = gripsOf(head.kind).find((g) => g.id === b.grip) ?? gripsOf(head.kind)[0];
-  return { head, option: pick(head.options, b.option), shaft, flex: pick(shaft.flexes, b.flex), grip, size: pick(grip.sizes, b.size), color: pick(GRIP_COLORS, b.color).hex };
+  return { head, option: pick(head.options, b.option), shaft, flex: pick(shaft.flexes, b.flex), grip, size: pick(grip.sizes, b.size), color: pick(GRIP_COLORS, b.color).hex, finish: pick(head.finishes ?? [PLAIN], b.finish), ferrule: pick(FERRULES, b.ferrule).hex };
 }
 
 // a sensible first club of a kind: the 7 iron or the middle loft, a stiff shaft, a standard grip
@@ -33,6 +36,7 @@ export function startBuild(kind: Kind, head = headsOf(kind)[0], from?: Build): B
   return {
     head: head.id, option: Math.max(0, seven), shaft: shaft.id, flex: from?.shaft === shaft.id ? from.flex : Math.max(0, stiff),
     grip: grip.id, size: from?.grip === grip.id ? from.size : 0, color: from?.color ?? 0, longer: from?.longer ?? 0, upright: from?.upright ?? 0,
+    finish: from?.head === head.id ? from.finish : 0, ferrule: from?.ferrule ?? 0,
   };
 }
 
@@ -61,6 +65,7 @@ export function readBuild(v: unknown): Build | null {
   return {
     head: head.id, option: Math.round(n('option', 0, head.options.length - 1)), shaft: shaft.id, flex: Math.round(n('flex', 0, shaft.flexes.length - 1)),
     grip: grip.id, size: Math.round(n('size', 0, grip.sizes.length - 1)), color: Math.round(n('color', 0, GRIP_COLORS.length - 1)), longer: n('longer', -1.5, 1.5), upright: n('upright', -4, 5),
+    finish: Math.round(n('finish', 0, (head.finishes?.length ?? 1) - 1)), ferrule: Math.round(n('ferrule', 0, FERRULES.length - 1)),
   };
 }
 

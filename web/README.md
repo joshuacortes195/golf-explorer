@@ -25,7 +25,7 @@ The address follows along, so copying it (or the share button) opens the same pl
 
 - `src/physics/` the ball: flight, bounce, roll, clubs, aiming. Plain TypeScript with no drawing code
 - `src/course/` loads the course files and turns them into ground you can ask for a height, slope or surface. `guide.ts` works out the distances and reads the greens
-- `src/shop/` the workshop: the real heads, shafts and grips with their numbers, and the clubs people build
+- `src/shop/` the workshop: the real heads, shafts, grips and factory finishes with their numbers, and the clubs people build
 - `src/render/` the picture: ground, trees, grass, sky, water, cameras, quality levels
 - `src/game/` the rules, the score, the controls
 - `src/panels/` the interface, with the bag, where you can look at each club up close (press C)

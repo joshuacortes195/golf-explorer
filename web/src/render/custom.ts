@@ -3,7 +3,7 @@ import { loadHead, loadModel, type Carved, type Model, type Sort } from './model
 
 // what a custom club looks like: which head, what the shaft and grip are painted, and how much longer than the model it is
 // carved is the real head's own model when there is one, and head is the plain one it falls back to
-export type Look = { head: string; carved?: string; steel: boolean; shaft: string; band: string; grip: string; length: number };
+export type Look = { head: string; carved?: string; steel: boolean; shaft: string; band: string; grip: string; length: number; tint?: string; ferrule?: string };
 
 // the iron models come on steel shafts, this one has the same shaft in graphite
 const GRAPHITE = 'shopIronGraphite';
@@ -17,7 +17,7 @@ export async function customClub(look: Look): Promise<Model> {
   const other = !look.steel && /iron|wedge/i.test(look.head) ? await loadModel(GRAPHITE) : null;
   const object = base.object.clone();
   const carved = look.carved ? await loadHead(look.carved, sortOf(look)) : null;
-  if (carved) swapHead(object, carved, base.info.length);
+  if (carved) swapHead(object, carved, base.info.length, look);
   const longer = look.length - base.info.length;
   if (other) {
     const old = object.children.find(isShaft), fresh = other.object.children.find(isShaft)?.clone();
@@ -73,7 +73,7 @@ function collarOf(wood: boolean) {
 }
 
 // takes the plain head off a club and puts a carved one on
-function swapHead(object: THREE.Object3D, carved: Carved, length: number) {
+function swapHead(object: THREE.Object3D, carved: Carved, length: number, look: Look) {
   object.remove(...object.children.filter((part) => !isShaft(part) && !isGrip(part)));
   const at = -length + HOSEL[carved.sort];
   // the plain putter's own neck is taller, so its shaft gets pulled down into the new one
@@ -86,11 +86,29 @@ function swapHead(object: THREE.Object3D, carved: Carved, length: number) {
     shaft.position.y = top - max.y * k;
   }
   const head = new THREE.Group();
-  head.add(carved.object.clone());
+  const steel = carved.object.clone();
+  // a dark finish goes over the steel, on its own copy of the paint
+  if (look.tint && look.tint !== '#ffffff') repaint(steel, look.tint);
+  head.add(steel);
   // a putter's shaft goes straight into its neck
-  if (carved.sort !== 'putter') head.add(collarOf(carved.sort === 'wood'));
+  if (carved.sort !== 'putter') {
+    const ring = collarOf(carved.sort === 'wood');
+    if (carved.sort === 'iron' && look.ferrule) repaint(ring, look.ferrule);
+    head.add(ring);
+  }
   head.position.y = at;
   object.add(head);
+}
+
+// gives everything in a piece its own copy of its paint in another color
+function repaint(object: THREE.Object3D, color: string) {
+  object.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const paint = (o.material as THREE.MeshStandardMaterial).clone();
+    paint.color.set(color);
+    paint.userData.mine = true;
+    o.material = paint;
+  });
 }
 
 // lets go of the paints a custom club made for itself

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Game } from '../game/game.ts';
 import { gripsOf, headsOf, loadBag, MOST, partsOf, saveBag, shaftsOf, specsOf, startBuild, type Build } from '../shop/build.ts';
-import { GRIP_COLORS, KINDS, type Kind } from '../shop/catalog.ts';
+import { FERRULES, GRIP_COLORS, KINDS, type Kind } from '../shop/catalog.ts';
 import { GlidePill } from '../ui/index.ts';
 import { BLANK, Fit, type Form } from './Fit.tsx';
 import { Icon } from './icons.tsx';
@@ -37,8 +37,8 @@ export function Shop({ game }: { game: Game }) {
 
   // shows the club, and again whenever a part changes
   useEffect(() => {
-    void game.stage.showBuild({ head: s.head.model, carved: s.head.carved, steel: s.shaft.steel, shaft: s.shaft.color, band: s.shaft.band, grip: s.color, length: s.length * 0.0254 });
-  }, [game, s.head.model, s.head.carved, s.shaft, s.color, s.length]);
+    void game.stage.showBuild({ head: s.head.model, carved: s.head.carved, steel: s.shaft.steel, shaft: s.shaft.color, band: s.shaft.band, grip: s.color, length: s.length * 0.0254, tint: s.finish.tint, ferrule: s.ferrule });
+  }, [game, s.head.model, s.head.carved, s.shaft, s.color, s.length, s.finish, s.ferrule]);
 
   // upside down only makes sense while you look at the head
   useEffect(() => { game.stage.viewer?.turnOver(over && part === 'head'); }, [game, over, part, kind]);
@@ -149,6 +149,16 @@ export function Choices({ name, list, at, pick }: { name: string; list: readonly
   );
 }
 
+// a row of colors
+function Swatches({ name, list, at, pick }: { name: string; list: readonly { name: string; hex: string }[]; at: number; pick: (i: number) => void }) {
+  return (
+    <div className="choices" role="group" aria-label={name}>
+      <span>{name}</span>
+      <div>{list.map((c, i) => <button key={c.name} type="button" className="swatch" aria-label={c.name} aria-pressed={i === at} onClick={() => pick(i)}><i style={{ background: c.hex }} /></button>)}</div>
+    </div>
+  );
+}
+
 // one thing on the shelf: the brand, the name and a few words
 function Item({ brand, name, about, on, pick, dot }: { brand: string; name: string; about: string; on: boolean; pick: () => void; dot?: string }) {
   return (
@@ -169,6 +179,8 @@ function Heads({ kind, build, change, set }: Shelf & { kind: Kind; set: (b: Buil
     <>
       <Choices name={kind === 'iron' ? 'Iron' : kind === 'fairway' || kind === 'hybrid' ? 'Club' : kind === 'putter' ? 'Length' : 'Loft'} list={head.options.map((o) => o.name)} at={head.options.indexOf(option)} pick={(i) => change({ option: i })} />
       {option.bounce && <p className="shop-note">Grinds and bounce: {option.bounce}</p>}
+      {head.finishes && <Choices name="Finish" list={head.finishes.map((x) => x.name)} at={Math.min(build.finish, head.finishes.length - 1)} pick={(i) => change({ finish: i })} />}
+      {(kind === 'iron' || kind === 'wedge') && <Swatches name="Ferrule" list={FERRULES} at={build.ferrule} pick={(i) => change({ ferrule: i })} />}
       <ul>{headsOf(kind).map((h) => (
         <Item key={h.id} brand={h.brand} name={h.name} about={[h.type, h.adjusts].filter(Boolean).join('. ')} on={h.id === head.id}
           pick={() => {
@@ -211,10 +223,7 @@ function Grips({ build, change }: Shelf) {
   return (
     <>
       <Choices name="Size" list={grip.sizes.map((x) => x.name)} at={grip.sizes.indexOf(size)} pick={(i) => change({ size: i })} />
-      <div className="choices" role="group" aria-label="Color">
-        <span>Color</span>
-        <div>{GRIP_COLORS.map((c, i) => <button key={c.name} type="button" className="swatch" aria-label={c.name} aria-pressed={i === build.color} onClick={() => change({ color: i })}><i style={{ background: c.hex }} /></button>)}</div>
-      </div>
+      <Swatches name="Color" list={GRIP_COLORS} at={build.color} pick={(i) => change({ color: i })} />
       <p className="shop-note">{grams(size.grams)}. Colors are just for looks, not every grip comes in all of them.</p>
       <ul>{gripsOf(kind).map((g) => <Item key={g.id} brand={g.brand} name={g.name} about={`${g.about}, ${range(g.sizes.map((x) => x.grams))}`} on={g.id === grip.id} pick={() => change({ grip: g.id, size: Math.max(0, g.sizes.findIndex((x) => x.name === size.name)) })} />)}</ul>
       <p className="shop-note">Weights are from <a href={grip.from} target="_blank" rel="noreferrer">this page</a>.</p>

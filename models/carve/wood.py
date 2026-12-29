@@ -607,16 +607,7 @@ def zxi_rkt(out):
             bolt_on(w, paint, x, z, under, *b, ring=(0.02, 0.02, 0.021), face=(0.20, 0.20, 0.205), text=False)
         w.over(paint, grey.read(G, x, z) * under, (0.13, 0.13, 0.135), rough=0.35, metal=0.3)
         w.over(paint, white.read(W, x, z) * under, (0.74, 0.74, 0.73), rough=0.4)
-        f = y - 31
-        w.over(paint, face * 1.0, (0.018, 0.018, 0.019), rough=0.38, metal=0.5)
-        half = 21 - 0.05 * f
-        inside = (np.abs(f) < 20) & face
-        w.over(paint, ((np.abs(f / 2.4 % 1 - 0.5) < 0.07) & (np.abs(x) < half - 1.5) & inside) * 0.8, (0.12, 0.12, 0.12), rough=0.5)
-        # broken grey hatching on both sides
-        far = np.abs(x) - half
-        row = np.floor(f / 1.5)
-        dash = (np.abs(f / 1.5 % 1 - 0.5) < 0.27) & (((x + row * 1.37) / 2.3 % 1) < 0.80) & (far > 0) & (far < 15 - 0.018 * f ** 2) & inside
-        w.over(paint, dash * 0.85, (0.42, 0.42, 0.42), rough=0.5, metal=0)
+        rkt_face(w, paint, face, x, y - 31)
         return paint
     w.finish("zxi-rkt", field, look, out)
 
@@ -872,9 +863,240 @@ def optm_ls(out):
     w.finish("optm-ls", field, look, out)
 
 
+def gts2(out):
+    w = Wood(width=122, depth=117, tall=62, loft=10, lie=58.5, seam=(27, 26))
+    s, D = w.sheet, w.depth
+    c = 0.0
+    # a spine that narrows toward the tail with a hollow on each side, and a long plate along the front that holds the weight
+    spine = s.outline(np.array([(c - 19, 38), (c + 19, 38), (c + 8.5, D + 8), (c - 8.5, D + 8)]))
+    wings = [s.outline(np.array([(c + sx * 22, 38), (c + sx * 47, 38), (c + sx * 20, D + 8), (c + sx * 10.5, D + 8)])) for sx in (1, -1)]
+    plate = s.outline(rounded([(-48, 40), (-25, 34), (-17, 24), (-14, 12), (14, 12), (17, 24), (25, 34), (48, 40), (25, 38), (0, 37.4), (-25, 38)], 0.8))
+    hexed = s.outline(rounded([(-9, 11), (9, 11), (13.5, 15.5), (12, 24), (-12, 24), (-13.5, 15.5)], 1.6))
+    badge = s.outline(np.array([(c - 4.4, 77), (c + 2.6, 75), (c + 4.4, 101), (c - 2.6, 103)]))
+    tail = s.outline(rounded([(c - 14, D - 8), (c + 14, D - 8), (c + 20, D + 8), (c - 20, D + 8)], 1.5))
+    bolt = ((0.0, 17.6), 4.9)
+
+    def dip(x, z):
+        h = -1.1 * ramp(0.6, -3.0, s.read(spine, x, z)) * ramp(36, 46, z)
+        for g in wings:
+            h = h + 1.5 * ramp(0.5, -6.0, s.read(g, x, z))
+        h = h + 0.6 * ramp(0.3, -1.2, s.read(plate, x, z)) + 0.8 * ramp(0.2, -1.0, s.read(hexed, x, z))
+        return (h - 0.5 * ramp(bolt[1] + 0.6, bolt[1] + 0.1, np.hypot(x - bolt[0][0], z - bolt[0][1]))).astype(np.float32)
+    field = w.carve(dip=dip, seam_round=2.4)
+    art = lambda: Art((-66, -14), (66, 120), 16)
+    name = art().words("GTS", (c + 0.2, 92.0), 3.6, "Futura.ttc", turn=270, index=2, wide=1.45, slant=0.12)
+    two = art().words("2", (c + 0.2, 80.4), 3.6, "Futura.ttc", turn=270, index=2, wide=1.4, slant=0.12)
+    faint = art().words("TITLEIST DESIGN", (c, 35.6), 1.5, "Arial.ttf", turn=180, track=0.35, wide=1.2)
+    loft = art().words("10.0", (-44, 24), 3.0, "Futura.ttc", turn=235, wide=1.3)
+    script = art().words("Titleist", (43, 45), 5.0, "SnellRoundhand.ttc", turn=250, index=2, outline=0.03)
+    N, T, F, L, Q = (a.sheet(0.02) for a in (name, two, faint, loft, script))
+    pale = (0.62, 0.61, 0.58)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK * 0.75, 0.07)
+        face, top, under = parts_of(w, p)
+        w.over(paint, np.clip(-s.read(spine, x, z) / 0.3, 0, 1) * under * (z > 38), (0.020, 0.020, 0.021), rough=0.24, metal=0.3)
+        w.over(paint, np.clip(-s.read(plate, x, z) / 0.2, 0, 1) * under, (0.026, 0.026, 0.027), rough=0.34, metal=0.4)
+        w.over(paint, np.clip(-s.read(hexed, x, z) / 0.2, 0, 1) * under, (0.010, 0.010, 0.011), rough=0.4)
+        w.over(paint, np.clip(1 - np.abs(s.read(hexed, x, z)) / 0.35, 0, 1) * under, (0.07, 0.07, 0.072), rough=0.3, metal=0.6)
+        w.over(paint, np.clip(-s.read(tail, x, z) / 0.2, 0, 1) * (y < w.seam_at(z) + 1) * ~face, (0.55, 0.55, 0.54), rough=0.22, metal=1)
+        b = s.read(badge, x, z)
+        w.over(paint, np.clip(-b / 0.15, 0, 1) * under, (0.55, 0.55, 0.54), rough=0.25, metal=0.9, height=0.12)
+        w.over(paint, np.clip((-b - 0.5) / 0.12, 0, 1) * under * (z > 84.4), (0.03, 0.03, 0.032), rough=0.3)
+        w.over(paint, np.clip((-b - 0.5) / 0.12, 0, 1) * under * (z <= 84.4), (0.46, 0.012, 0.016), rough=0.3)
+        w.over(paint, name.read(N, x, z) * under, (0.75, 0.75, 0.74), rough=0.2, metal=0.9)
+        w.over(paint, two.read(T, x, z) * under, (0.85, 0.84, 0.82), rough=0.3)
+        w.over(paint, ((np.abs(x - c) < 0.34) & (z > 44) & (z < 73) & under) * 1.0, pale, rough=0.3, metal=0.6)
+        w.over(paint, faint.read(F, x, z) * under, (0.16, 0.16, 0.165), rough=0.3, metal=0.4)
+        w.over(paint, loft.read(L, x, z) * under, pale, rough=0.35)
+        w.over(paint, script.read(Q, x, z) * under, pale, rough=0.35)
+        bolt_on(w, paint, x, z, under, *bolt, face=(0.03, 0.03, 0.031), text=False)
+        # the face has the same lines as its smaller brother
+        f = y - 31
+        w.over(paint, face * 1.0, (0.030, 0.029, 0.028), rough=0.36, metal=0.6)
+        half = 24.0 - 0.09 * f
+        w.over(paint, np.clip((half - np.abs(x)) / 0.2, 0, 1) * face, (0.042, 0.041, 0.040), rough=0.34 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.8)
+        inside = (f > -22) & (f < 24) & face
+        w.over(paint, np.clip(1 - np.abs(np.abs(x) - half) / 0.45, 0, 1) * inside * 1.6, pale, rough=0.5, metal=0, height=-0.06)
+        for q in (-1, 0, 1):
+            far = np.abs(x) - half
+            reach = 14.0 - 3.0 * (q == 1) - 5.0 * (q == -1)
+            w.over(paint, np.clip((0.75 * (1 - far / (reach + 3)) - np.abs(f - 1 - q * 10.5)) / 0.12, 0, 1) * (far > 0) * (far < reach) * face, pale, rough=0.5, metal=0, height=-0.06)
+        return paint
+    w.finish("gts2", field, look, out)
+
+
+def gts2_fairway(out):
+    w = Wood(width=106, depth=87, tall=39, loft=15, lie=57.5, seam=(18, 15), front=11, hosel=(-33, 13, 73), bulge=260, roll=280, step=0.38)
+    s, D = w.sheet, w.depth
+    c = 0.0
+    spine = s.outline(np.array([(c - 15, 24), (c + 15, 24), (c + 7.5, D + 8), (c - 7.5, D + 8)]))
+    wings = [s.outline(np.array([(c + sx * 14, 40), (c + sx * 29, 36), (c + sx * 24, D + 8), (c + sx * 10, D + 8)])) for sx in (1, -1)]
+    # two weights in arrow shaped wells, joined by a silver window at the front
+    wells = [s.outline(rounded([(sx * 14.5, 17), (sx * 28.5, 14.5), (sx * 31.5, 21), (sx * 29, 33), (sx * 20, 44), (sx * 17, 31)], 1.4)) for sx in (1, -1)]
+    window = s.outline(rounded([(-11.5, 14.6), (11.5, 14.6), (9.4, 19.8), (-9.4, 19.8)], 0.8))
+    badge = s.outline(np.array([(c - 3.8, 53), (c + 2.2, 51.4), (c + 3.8, 73), (c - 2.2, 74.6)]))
+    bolts = [((22.6, 23.0), 4.5), ((-22.6, 23.0), 4.5)]
+
+    def dip(x, z):
+        h = -0.8 * ramp(0.6, -3.0, s.read(spine, x, z)) * ramp(20, 28, z)
+        for g in wings:
+            h = h + 1.1 * ramp(0.5, -4.0, s.read(g, x, z))
+        for g in wells:
+            h = h + 0.8 * ramp(0.3, -1.1, s.read(g, x, z))
+        return (h + 0.4 * ramp(0.2, -0.7, s.read(window, x, z))).astype(np.float32)
+    field = w.carve(dip=dip, melt=11.0)
+    art = lambda: Art((-60, -14), (60, 95), 18)
+    name = art().words("GTS", (c + 0.2, 65.6), 3.0, "Futura.ttc", turn=270, index=2, wide=1.45, slant=0.12)
+    two = art().words("2", (c + 0.2, 56.0), 3.0, "Futura.ttc", turn=270, index=2, wide=1.4, slant=0.12)
+    loft = art().words("15.0", (-39, 22), 2.6, "Futura.ttc", turn=230, wide=1.3)
+    script = art().words("Titleist", (40, 32), 4.0, "SnellRoundhand.ttc", turn=250, index=2, outline=0.03)
+    N, T, L, Q = (a.sheet(0.02) for a in (name, two, loft, script))
+    pale = (0.62, 0.61, 0.58)
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, BLACK * 0.75, 0.07)
+        face, top, under = parts_of(w, p)
+        w.over(paint, np.clip(-s.read(spine, x, z) / 0.3, 0, 1) * under, (0.030, 0.030, 0.031), rough=0.28, metal=0.5)
+        for g in wells:
+            d = s.read(g, x, z)
+            w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.014, 0.014, 0.015), rough=0.36, metal=0.2)
+            w.over(paint, np.clip(1 - np.abs(d) / 0.35, 0, 1) * under, (0.07, 0.07, 0.072), rough=0.3, metal=0.6)
+        w.over(paint, np.clip(-s.read(window, x, z) / 0.2, 0, 1) * under, (0.60, 0.60, 0.59), rough=0.22, metal=1)
+        b = s.read(badge, x, z)
+        w.over(paint, np.clip(-b / 0.15, 0, 1) * under, (0.55, 0.55, 0.54), rough=0.25, metal=0.9, height=0.1)
+        w.over(paint, np.clip((-b - 0.45) / 0.12, 0, 1) * under * (z > 59.4), (0.03, 0.03, 0.032), rough=0.3)
+        w.over(paint, np.clip((-b - 0.45) / 0.12, 0, 1) * under * (z <= 59.4), (0.46, 0.012, 0.016), rough=0.3)
+        w.over(paint, name.read(N, x, z) * under, (0.75, 0.75, 0.74), rough=0.2, metal=0.9)
+        w.over(paint, two.read(T, x, z) * under, (0.85, 0.84, 0.82), rough=0.3)
+        w.over(paint, ((np.abs(x - c) < 0.28) & (z > 23) & (z < 49) & under) * 1.0, (0.30, 0.30, 0.29), rough=0.3, metal=0.6)
+        w.over(paint, loft.read(L, x, z) * under, pale, rough=0.35)
+        w.over(paint, script.read(Q, x, z) * under, pale, rough=0.35)
+        for b in bolts:
+            bolt_on(w, paint, x, z, under, *b, face=(0.03, 0.03, 0.031), text=False)
+        # a silver face with thin lines that get shorter on the way down
+        f = y - 19
+        shape = np.clip((38 - 0.012 * f ** 2 - np.abs(x + 0.25 * f)) / 0.3, 0, 1) * np.clip((14.5 - np.abs(f)) / 0.3, 0, 1) * face
+        w.over(paint, face * 1.0, (0.020, 0.020, 0.021), rough=0.3, metal=0.4)
+        w.over(paint, shape, (0.40, 0.40, 0.395), rough=0.34 + 0.05 * grain.read(x, y, 9.0, 0.12), metal=0.95)
+        for q in range(-2, 3):
+            line = (np.abs(f - q * 4.2) < 0.24) & (np.abs(x + 1.5) < 27 + 3.2 * q) & face
+            w.over(paint, line * 1.0, (0.12, 0.12, 0.12), rough=0.5, metal=0.4, height=-0.1)
+        return paint
+    w.finish("gts2-fairway", field, look, out, count=28000)
+
+
+def rkt_hybrid(out):
+    w = Wood(width=100, depth=62, tall=38, loft=19, lie=59, seam=(17, 14), front=11, hosel=(-31, 11.5, 72), bulge=300, roll=400, step=0.34)
+    s, D = w.sheet, w.depth
+    # a wedge of grey carbon toward the toe, an arrow behind the weight, and the weight's long red plate near the front
+    toe = s.outline(rounded([(38, 26), (56, 40), (34, 72), (8, 74), (3, 53), (14, 38)], 2.0))
+    heel = s.outline(rounded([(-22, 46), (-40, 24), (-52, 34), (-34, 60), (-18, 66)], 2.0))
+    arrow = s.outline(rounded([(9.5, 45), (0, 50), (-11, 47), (-12, 41), (0, 43.4), (9, 38.6)], 1.0))
+    plate = s.outline(rounded([(-4, 15), (13, 12.5), (18, 16.5), (10, 25.5), (-3, 27), (-14.5, 23), (-16.5, 18.5)], 1.6))
+    bolt = ((0.4, 20.0), 4.4)
+
+    def dip(x, z):
+        h = 0.0
+        for g in (toe, heel):
+            h = h + 0.9 * ramp(0.4, -2.0, s.read(g, x, z))
+        return (h + 0.7 * ramp(0.3, -1.2, s.read(arrow, x, z)) + 0.9 * ramp(0.3, -1.0, s.read(plate, x, z))).astype(np.float32)
+    field = w.carve(dip=dip, melt=11.0, seam_round=1.8)
+    art = lambda: Art((-58, -14), (58, 72), 20)
+    grey = art().words("ZXi", (14.6, 52.6), 2.7, "Futura.ttc", turn=242, index=2, wide=1.6, slant=0.2)
+    white = art().words("RKT", (25.4, 41.6), 2.7, "Futura.ttc", turn=236, index=2, wide=1.6, slant=0.2).words("SRIXON", (39, 19), 2.7, "Futura.ttc", turn=200, index=2, slant=0.1).words("3", (-25.6, 38), 2.8, "Futura.ttc", turn=195, index=2, wide=1.4).words("19", (-29.8, 36.4), 1.6, "Futura.ttc", turn=195, wide=1.3)
+    G, W = grey.sheet(0.02), white.sheet(0.02)
+    dark, light = np.array([0.011, 0.011, 0.011]), np.array([0.034, 0.034, 0.035])
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, (0.013, 0.013, 0.0135), 0.42)
+        face, top, under = parts_of(w, p)
+        paint["height"] += 0.003 * grain.read(x, z, 0.16)
+        w.over(paint, under * 1.0, (0.018, 0.018, 0.019), rough=0.36, metal=0.4)
+        for g in (toe, heel):
+            d = s.read(g, x, z)
+            w.carbon(paint, np.clip(-d / 0.2, 0, 1) * under, x, z, 1.0, dark, light, rough=0.42)
+            w.over(paint, np.clip(1 - np.abs(d) / 0.35, 0, 1) * under, (0.005, 0.005, 0.005), rough=0.5)
+        w.over(paint, np.clip(-s.read(arrow, x, z) / 0.2, 0, 1) * under, (0.007, 0.007, 0.007), rough=0.45)
+        d = s.read(plate, x, z)
+        w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.016, 0.016, 0.017), rough=0.4)
+        w.over(paint, np.clip(1 - np.abs(d + 0.6) / 0.36, 0, 1) * under, (0.42, 0.030, 0.026), rough=0.35)
+        bolt_on(w, paint, x, z, under, *bolt, ring=(0.02, 0.02, 0.021), face=(0.20, 0.20, 0.205), text=False)
+        w.over(paint, grey.read(G, x, z) * under, (0.13, 0.13, 0.135), rough=0.35, metal=0.3)
+        w.over(paint, white.read(W, x, z) * under, (0.74, 0.74, 0.73), rough=0.4)
+        f = y - 18
+        w.over(paint, face * 1.0, (0.020, 0.020, 0.021), rough=0.38 + 0.04 * grain.read(x, y, 9.0, 0.12), metal=0.5)
+        for q in range(-2, 3):
+            line = (np.abs(f - q * 4.0) < 0.26) & (np.abs(x) < 26 + 3.4 * q) & face
+            w.over(paint, line * 1.0, (0.24, 0.24, 0.24), rough=0.5, metal=0, height=-0.08)
+        return paint
+    w.finish("zxi-rkt-hybrid", field, look, out, count=28000)
+
+
+def rkt_max(out):
+    w = Wood(width=125, depth=121, tall=62, loft=10.5, lie=59, seam=(26, 25))
+    s, D = w.sheet, w.depth
+    # one weight at the very back, and a keel that opens up toward the face
+    keel = s.outline(rounded([(11, D + 10), (24, 62), (34, 34), (38, -30), (-40, -30), (-38, 30), (-30, 52), (-12, D + 10)], 3.0))
+    front = s.outline(rounded([(-80, -30), (80, -30), (80, 24), (44, 26), (34, 20), (-34, 20), (-46, 30), (-80, 24)], 3.0))
+    arrow = [(27, 32), (8, 76), (-9, 76), (-28, 44)]
+    plate = s.outline(rounded([(-15, D - 13), (-8, D - 17), (8, D - 17), (15, D - 13), (12, D - 4), (-12, D - 4)], 1.6))
+    bolt = ((0.0, D - 10.6), 4.4)
+
+    def dip(x, z):
+        h = -1.2 * ramp(0.4, -4.0, s.read(keel, x, z)) * ramp(10, 30, z)
+        return (h + 1.0 * ramp(0.3, -1.0, s.read(plate, x, z))).astype(np.float32)
+    field = w.carve(dip=dip)
+    art = lambda: Art((-66, -14), (66, 126), 16)
+    drawn = art().line(arrow, 1.3)
+    grey = art().words("ZXi", (28.6, 86), 4.8, "Futura.ttc", turn=258, index=2, wide=1.7, slant=0.2)
+    white = art().words("RKT", (33.4, 63), 4.2, "Futura.ttc", turn=258, index=2, wide=1.7, slant=0.2).words("SRIXON", (47, 28), 3.8, "Futura.ttc", turn=212, index=2, slant=0.1).words("10.5", (-49, 42), 3.0, "Futura.ttc", turn=205, wide=1.35)
+    mid = art().words("MAX", (-34, 62), 2.8, "Futura.ttc", turn=310, wide=1.7, slant=0.15)
+    G, W, M, A = (a.sheet(0.02) for a in (grey, white, mid, drawn))
+    dark, light = np.array([0.011, 0.011, 0.011]), np.array([0.030, 0.030, 0.031])
+
+    def look(p, n, side):
+        x, y, z = p.T
+        paint = w.blank(p, (0.013, 0.013, 0.0135), 0.45)
+        face, top, under = parts_of(w, p)
+        paint["height"] += 0.003 * grain.read(x, z, 0.16)
+        w.carbon(paint, top * ramp(44, 22, z) * 0.9 * (z > 6), x, z, 1.4, dark, light, rough=0.45)
+        edge = s.read(keel, x, z)
+        w.carbon(paint, np.clip(edge / 0.2, 0, 1) * under * (s.read(front, x, z) > 0), x, z, 1.0, dark, light * 1.1, rough=0.42)
+        w.over(paint, np.clip(-edge / 0.2, 0, 1) * under * (s.read(front, x, z) > 0), (0.024, 0.024, 0.025), rough=0.36, metal=0.4)
+        w.over(paint, np.clip(1 - np.abs(edge) / 0.35, 0, 1) * under, (0.006, 0.006, 0.006), rough=0.5)
+        w.over(paint, drawn.read(A, x, z) * under, (0.005, 0.005, 0.005), rough=0.5, height=-0.3)
+        d = s.read(plate, x, z)
+        w.over(paint, np.clip(-d / 0.2, 0, 1) * under, (0.016, 0.016, 0.017), rough=0.4)
+        w.over(paint, np.clip(1 - np.abs(d + 0.6) / 0.4, 0, 1) * under, (0.42, 0.030, 0.026), rough=0.35)
+        bolt_on(w, paint, x, z, under, *bolt, ring=(0.02, 0.02, 0.021), face=(0.20, 0.20, 0.205), text=False)
+        w.over(paint, grey.read(G, x, z) * under, (0.13, 0.13, 0.135), rough=0.35, metal=0.3)
+        w.over(paint, white.read(W, x, z) * under, (0.74, 0.74, 0.73), rough=0.4)
+        w.over(paint, mid.read(M, x, z) * under, (0.36, 0.36, 0.36), rough=0.4)
+        rkt_face(w, paint, face, x, y - 31)
+        return paint
+    w.finish("zxi-rkt-max", field, look, out)
+
+
+# the face both rkt drivers share: thin lines across the middle and broken grey hatching on both sides
+def rkt_face(w, paint, face, x, f):
+    w.over(paint, face * 1.0, (0.018, 0.018, 0.019), rough=0.38, metal=0.5)
+    half = 21 - 0.05 * f
+    inside = (np.abs(f) < 20) & face
+    w.over(paint, ((np.abs(f / 2.4 % 1 - 0.5) < 0.07) & (np.abs(x) < half - 1.5) & inside) * 0.8, (0.12, 0.12, 0.12), rough=0.5)
+    far = np.abs(x) - half
+    row = np.floor(f / 1.5)
+    dash = (np.abs(f / 1.5 % 1 - 0.5) < 0.27) & (((x + row * 1.37) / 2.3 % 1) < 0.80) & (far > 0) & (far < 15 - 0.018 * f ** 2) & inside
+    w.over(paint, dash * 0.85, (0.42, 0.42, 0.42), rough=0.5, metal=0)
+
+
 HEADS = {"qi4d": qi4d, "gts3": gts3, "qi4d-fairway": qi4d_fairway, "quantum-hybrid": quantum_hybrid,
          "g440k": g440k, "zxi-rkt": zxi_rkt, "jpx-one": jpx_one, "quantum-max": quantum_max,
-         "quantum-fairway": quantum_fairway, "g440-hybrid": g440_hybrid, "optm-ls": optm_ls}
+         "quantum-fairway": quantum_fairway, "g440-hybrid": g440_hybrid, "optm-ls": optm_ls,
+         "gts2": gts2, "gts2-fairway": gts2_fairway, "zxi-rkt-hybrid": rkt_hybrid, "zxi-rkt-max": rkt_max}
 
 if __name__ == "__main__":
     # a folder, then the names to carve. all of them without any

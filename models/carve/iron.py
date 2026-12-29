@@ -245,7 +245,7 @@ def fill(sheet, field, x, y, soft=0.12):
 # a small screw in the toe, flush with the steel
 def toe_screw(paint, k, p, n, at, r=3.0, dark=False):
     x, y, z = p.T
-    near = n[:, 0] > 0.35
+    near = (n[:, 0] > 0.35) & (x > k.tip - 22)
     d, t = np.hypot(y - at[0], z - at[1]), np.arctan2(y - at[0], z - at[1])
     disc = np.clip((r - d) / 0.12, 0, 1) * near
     paint["color"] += (np.full(3, 0.02 if dark else 0.55) - paint["color"]) * disc[:, None]
@@ -622,8 +622,348 @@ def mg5(out):
     k.finish("mg5", field, look, out)
 
 
+# the makers' photos are taken from an angle. four matching spots (the crook of the neck, the top of the toe, the end of the toe, the low heel)
+# line one up with my head, so I can read shapes straight off the photo
+class Trace:
+    def __init__(self, k, crook, peak, end, low):
+        e, t = k.heel_x, k.tip
+        mine = [(e + 1, k.heel), (t - 14 if k.wedge else t - 13, k.toe - 0.4), (t, k.toe * (0.55 if k.wedge else 0.58)), (e + 8, 1.6)]
+        a = np.hstack([np.array([crook, peak, end, low], float), np.ones((4, 1))])
+        self.m = np.linalg.lstsq(a, np.array(mine), rcond=None)[0]
+
+    def __call__(self, pts):
+        p = np.atleast_2d(np.asarray(pts, float))
+        out = np.hstack([p, np.ones((len(p), 1))]) @ self.m
+        return out if np.ndim(pts) > 1 else tuple(out[0])
+
+    # which way a line in the photo runs on the head, for lettering. photos have the sole up, so words are turned over
+    def turn(self, a, b):
+        d = np.subtract(self(a), self(b))
+        return 180 + math.degrees(math.atan2(d[1], d[0]))
+
+
+# darkens and dulls an area, like a painted or rubber badge
+def skin(paint, ink, color, rough=0.35, metal=0.3, height=0.0):
+    ink = np.clip(np.asarray(ink, np.float32), 0, 1)
+    paint["color"] += (np.asarray(color, np.float32) - paint["color"]) * ink[:, None]
+    paint["rough"] += (rough - paint["rough"]) * ink
+    paint["metal"] += (metal - paint["metal"]) * ink
+    paint["height"] += height * ink
+
+
+# small woven carbon squares
+def cloth(paint, ink, x, y, cell=1.8, light=0.085):
+    over, high = weave(x, y, cell)
+    skin(paint, ink, (np.where(over, light, 0.014) * (0.55 + 0.45 * high))[:, None] * np.ones(3), rough=0.2, metal=0.2)
+
+
+def t150(out):
+    k = Iron(blade=78.5, heel=27, toe=54, sole=18.5, top=5.0, loft=32, offset=2.6)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # a shelf across the middle, a channel right above it, then a flat pocket that comes to a point at the heel
+    pocket = s.outline(np.vstack([curve([(t - 4.4, 26.6), (t - 4.0, 36), (t - 6.2, 44.2), (t - 12.5, 48.6), (t - 24, 45.2), (e + 32, 37.0), (e + 14, 29.6), (e + 9.0, 24.8)], 200, closed=False),
+                                  [(e + 9, 23.6), (e + 11, 23.0), (e + 30, 23.4), (t - 25, 24.6), (t - 5, 25.6)]]))
+    shelf = lambda x: 26.2 + 0.030 * (x - e - 40)
+
+    def back(x, y):
+        thick = 13.6 - 0.165 * (y - 8) - 4.0 * ramp(e + 26, e - 8, x)
+        thick = thick + (3.6 - thick) * ramp(0.0, -1.8, s.read(pocket, x, y))
+        # the channel's upper wall is a second low step
+        return thick + 1.0 * ramp(shelf(x) + 5.6, shelf(x) + 6.6, y) * ramp(-1.0, -2.6, s.read(pocket, x, y))
+    field, _ = k.carve(back, round_back=1.3)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("Titleist", (e + 45, 14.6), 5.0, "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc", turn=180, index=2, outline=0.05)
+    tag = art().words("T150", (t - 11.5, 30.6), 1.9, "Arial Bold.ttf", turn=182, wide=1.5)
+    N, T = name.sheet(0.02), tag.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.45
+        floor = np.clip((-s.read(pocket, x, y) - 1.8) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.42 - paint["rough"]) * floor
+        paint["color"] *= (1 - 0.14 * floor)[:, None]
+        # a bright line down the middle of the channel
+        flash = np.clip((0.55 - np.abs(y - shelf(x) - 3.4)) / 0.15, 0, 1) * floor * (x > e + 18) * (x < t - 21)
+        paint["rough"] += (0.10 - paint["rough"]) * flash
+        paint["color"] += (BRIGHT * 1.1 - paint["color"]) * flash[:, None]
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, tag.read(T, x, y) * rear, INK, depth=0.06)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        return paint
+    k.finish("t150", field, look, out)
+
+
+def zxi5(out):
+    k = Iron(blade=78.5, heel=27, toe=55, sole=19.5, top=5.2, loft=31, offset=3.2, camber=1.9)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    at = Trace(k, (-37, 24.5), (16, 62.5), (41.5, 25), (-30, 0))
+    cave = s.outline(rounded(at([(-37, 16), (-30, 12), (28, 28), (35, 39), (30, 52), (17, 57), (8, 53), (-33, 23)]), 1.6))
+    plate = s.outline(rounded(at([(-28, 20.5), (-20, 18), (18, 29), (25.5, 42), (18.5, 51), (4, 48.6), (-27, 23)]), 1.2))
+    step = s.outline(rounded(at([(-27, 21), (-14, 20.6), (18, 31), (20, 35), (2, 31.6), (-4, 27.4), (-26, 23.4)]), 0.8))
+
+    def back(x, y):
+        thick = 14.4 - 0.180 * (y - 8) - 3.8 * ramp(e + 22, e - 8, x)
+        into = s.read(cave, x, y)
+        thick = thick + (4.8 - 0.02 * (y - 20) - thick) * np.clip(-into / 2.6, 0, 1)
+        thick = thick + 1.0 * ramp(0.2, -0.5, s.read(plate, x, y))
+        return thick - 0.6 * ramp(0.2, -0.8, s.read(step, x, y))
+    field, _ = k.carve(back, round_back=1.3)
+    art = lambda: Art((e - 5, 0), (t + 5, 62), 26)
+    along = at.turn((20, 47), (0, 42))
+    name = art().words("ZXi5", (t - 26, 12.8), 3.5, "Futura.ttc", turn=182, wide=1.35, slant=0.12, index=2)
+    brand = art().words("SRIXON", at((11.5, 44.4)), 2.6, "Futura.ttc", turn=along, wide=1.05, slant=0.12, index=2)
+    N, B = name.sheet(0.02), brand.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.25)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.4
+        into, on = s.read(cave, x, y), s.read(plate, x, y)
+        shine = np.clip(np.minimum(-into / 0.2, (into + 2.4) / 0.2), 0, 1) * rear
+        paint["rough"] += (0.12 - paint["rough"]) * shine
+        paint["color"] += (BRIGHT - paint["color"]) * shine[:, None] * 0.8
+        b = np.clip(-on / 0.15, 0, 1) * rear
+        paint["rough"] += (0.38 - paint["rough"]) * b
+        paint["height"] += 0.004 * grain.read(x, y, 0.13) * b
+        # the lower step is darker, and a thin black line goes round the whole plate
+        skin(paint, fill(s, step, x, y) * rear, (0.36, 0.36, 0.365), rough=0.24, metal=1)
+        skin(paint, np.clip(1 - np.abs(on + 0.25) / 0.42, 0, 1) * rear * 1.5, (0.012, 0.012, 0.013), rough=0.4, metal=0)
+        k.engrave(paint, name.read(N, x, y) * rear, INK)
+        k.engrave(paint, brand.read(B, x, y) * rear, INK, depth=0.06)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        return paint
+    k.finish("zxi5", field, look, out)
+
+
+def blueprint_s(out):
+    k = Iron(blade=76.5, heel=27, toe=54, sole=18, top=4.8, loft=33, offset=2.0)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    at = Trace(k, (-35, 25), (21, 58), (41.5, 24), (-27, 0))
+    # a raised lip round the top, a long faceted slope up from the muscle, and a flat floor with cut lines
+    cave = s.outline(rounded(at([(-36.4, 6.4), (-29, 2.6), (11, 12.6), (34, 31.6), (30, 40), (25, 48.6), (18, 51), (10, 48), (-26, 24), (-33, 15)]), 1.2))
+    floor = s.outline(rounded(at([(-31, 14.4), (18.5, 29.4), (30, 39), (25, 48), (18, 50), (10, 47), (-25.4, 23.4)]), 1.0))
+    rows = s.outline(rounded(at([(-27, 21), (5, 31), (22, 48.6), (17, 49.4), (10, 46), (-24, 23.6)]), 0.6))
+
+    def back(x, y):
+        thick = 13.4 - 0.165 * (y - 8) - 3.5 * ramp(e + 22, e - 8, x)
+        thick = thick - 2.6 * ramp(0.2, -2.8, s.read(cave, x, y))
+        return thick + (4.2 - 0.01 * (y - 20) - thick) * ramp(1.6, -1.6, s.read(floor, x, y))
+    field, _ = k.carve(back, round_back=1.3)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    model = art().words("BLUEPRINT", at((-15.5, 10.6)), 1.75, "Futura.ttc", turn=at.turn((-10, 13), (-30, 7.6)), wide=1.7, slant=0.12, index=2)
+    made = art().words("FORGED", at((12.6, 39.4)), 1.7, "Futura.ttc", turn=at.turn((19, 47), (6, 33)), wide=1.5, slant=0.12)
+    N, M = model.sheet(0.02), made.sheet(0.02)
+    a, b = np.array(at((-27, 21))), np.array(at((5, 31)))
+    run = (b - a) / np.linalg.norm(b - a)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.24)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.4
+        flat = np.clip((-s.read(floor, x, y) - 1.4) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.40 - paint["rough"]) * flat
+        paint["height"] += 0.004 * grain.read(x, y, 0.13) * flat
+        slope = np.clip(-s.read(cave, x, y) / 0.3, 0, 1) * np.clip(s.read(floor, x, y) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.30 - paint["rough"]) * slope
+        paint["color"] *= (1 - 0.10 * slope)[:, None]
+        # the cut lines fan along the floor, inside a thin outline
+        r, across = s.read(rows, x, y), (y - a[1]) * run[0] - (x - a[0]) * run[1]
+        paint["height"] -= 0.05 * np.clip(1 - np.abs(r) / 0.2, 0, 1) * rear
+        words = np.hypot(x - at((12.6, 39.4))[0], (y - at((12.6, 39.4))[1])) < 9.5
+        paint["height"] -= 0.10 * np.clip(np.abs((across / 1.15) % 1 - 0.5) * 4 - 1.1, 0, 1) * np.clip(-r / 0.2, 0, 1) * rear * ~words
+        k.engrave(paint, model.read(N, x, y) * rear, INK, depth=0.06)
+        k.engrave(paint, made.read(M, x, y) * rear, (0.16, 0.16, 0.16), depth=0.05)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (17.0, 8.0))
+        return paint
+    k.finish("blueprint-s", field, look, out)
+
+
+def g740(out):
+    k = Iron(blade=81.5, heel=28.5, toe=58, sole=23.5, top=6.8, loft=28, lie=63, offset=4.8)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    at = Trace(k, (-39, 23), (24, 58), (45, 24), (-28, 0))
+    ring = lambda pts, r: s.outline(rounded(at(pts), r))
+    frame = s.outline(curve(at([(-41, 17), (-38, 9), (-28, 5.4), (0, 8.4), (20, 13.4), (31, 23), (35.6, 37), (34, 49), (27, 55), (17, 53.6), (-8, 40), (-34, 24.6)])))
+    cave = ring([(-33, 19.5), (-25, 11), (4, 15.6), (13, 19.6), (27, 43), (24, 47.4), (13, 49.6), (6, 47), (-27, 25)], [2, 3, 6, 3, 2, 2, 2, 5, 3])
+    low, high = ring([(-31, 18.6), (-24, 12), (2, 16.4), (7, 19), (-13, 30), (-30, 21)], 0.6), ring([(-2, 31.6), (6, 38), (21, 33), (13.6, 26.4)], 0.8)
+    eye, strap = ring([(2, 31.4), (7, 35.6), (17.6, 31.8), (13, 28.4)], 0.6), ring([(-19, 30), (-13.6, 35.6), (16, 25.4), (12.6, 18.6), (7.4, 18)], 0.8)
+
+    def back(x, y):
+        thick = 16.6 - 0.19 * (y - 8) - 4.6 * ramp(e + 22, e - 8, x)
+        thick = thick - 0.9 * ramp(0.3, -1.2, s.read(frame, x, y))
+        thick = thick + (5.4 - 0.02 * (y - 20) - thick) * ramp(0.0, -2.2, s.read(cave, x, y))
+        thick = thick - 0.5 * ramp(0.1, -0.4, s.read(low, x, y)) - 0.5 * ramp(0.1, -0.4, s.read(high, x, y))
+        return thick + 1.5 * ramp(0.2, -0.8, s.read(strap, x, y))
+    field, _ = k.carve(back, round_back=2.0)
+    art = lambda: Art((e - 5, 0), (t + 5, 66), 26)
+    name = art().words("PING", at((14.4, 43.0)), 2.9, "Arial Black.ttf", turn=at.turn((25, 40.6), (8, 44)), wide=1.05)
+    small = art().words("PURFLEX", at((-13, 22.4)), 1.3, "Futura.ttc", turn=at.turn((-8, 24.6), (-18, 20)), wide=1.5, slant=0.12)
+    N, Q = name.sheet(0.02), small.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.30)
+        x, y, z = p.T
+        rear = (n[:, 2] > 0.3) & (z > 2)
+        inside = np.clip((-s.read(cave, x, y) - 1.6) / 0.25, 0, 1) * rear
+        paint["rough"] += (0.24 - paint["rough"]) * inside
+        for g in (low, high):
+            cloth(paint, fill(s, g, x, y) * inside, x * 0.95 + y * 0.31, y * 0.95 - x * 0.31)
+        # a pale frame round the little window
+        skin(paint, np.clip(1 - np.abs(s.read(eye, x, y)) / 0.45, 0, 1) * 1.6 * inside, (0.45, 0.45, 0.45), rough=0.35, metal=0.8)
+        skin(paint, fill(s, strap, x, y) * rear * np.clip(-s.read(cave, x, y) / 0.3, 0, 1), (0.026, 0.026, 0.028), rough=0.5, metal=0)
+        k.engrave(paint, name.read(N, x, y) * rear, (0.03, 0.03, 0.033), depth=0.08)
+        k.engrave(paint, small.read(Q, x, y) * inside, (0.6, 0.6, 0.6), depth=0.0)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), INK)
+        toe_screw(paint, k, p, n, (18.5, 9.4), r=3.1)
+        return paint
+    k.finish("g740", field, look, out)
+
+
+def pro_s3(out):
+    k = Iron(blade=76.6, heel=26.5, toe=53.5, sole=17.2, top=4.6, loft=34, offset=2.9)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    # one long rounded triangle, with a sloped step along its bottom and a soft lip round it
+    cave = s.outline(np.vstack([curve([(t - 8.5, 25.2), (t - 6.0, 30), (t - 5.4, 37), (t - 7.4, 43.6), (t - 12.5, 47.6), (t - 19, 46.4), (e + 38, 36.8), (e + 20, 29.2), (e + 11.4, 25.0)], 220, closed=False), curve([(e + 9.6, 23.0), (e + 11.6, 21.4), (e + 34, 21.8), (t - 24, 23.0), (t - 12, 23.8)], 120, closed=False)]))
+    sill = lambda x: 27.6 + 0.045 * (x - e - 20)
+
+    def back(x, y):
+        thick = 13.0 - 0.155 * (y - 8) - 3.4 * ramp(e + 22, e - 8, x)
+        into = s.read(cave, x, y)
+        floor = 5.0 + 2.4 * ramp(sill(x) + 0.8, sill(x) - 3.4, y)
+        return thick + (floor - thick) * ramp(0.1, -1.7, into)
+    field, _ = k.carve(back, round_back=1.6)
+    art = lambda: Art((e - 5, 0), (t + 5, 60), 26)
+    name = art().words("Mizuno Pro", (e + 38, 15.2), 3.6, "Brush Script.ttf", turn=182, wide=1.15, outline=0.02)
+    N = name.sheet(0.02)
+    num, num_i = sole_number(k)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, rough=0.33)
+        x, y, z = p.T
+        rear = n[:, 2] > 0.4
+        into = s.read(cave, x, y)
+        floor = np.clip((-into - 1.6) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.44 - paint["rough"]) * floor
+        paint["height"] += 0.004 * grain.read(x, y, 0.13) * floor
+        # the step catches the light, and the lip is a touch brighter
+        slope = floor * np.clip(np.minimum((sill(x) + 0.6 - y) / 0.3, (y - sill(x) + 3.2) / 0.3), 0, 1)
+        paint["rough"] += (0.16 - paint["rough"]) * slope
+        lip = np.clip(1 - np.abs(into - 0.5) / 0.7, 0, 1) * rear
+        paint["rough"] += (0.16 - paint["rough"]) * lip
+        k.engrave(paint, name.read(N, x, y) * rear, (0.84, 0.84, 0.83), rough=0.4)
+        k.engrave(paint, num.read(num_i, x, z) * (n[:, 1] < -0.5), (0.80, 0.80, 0.79))
+        return paint
+    k.finish("mizuno-s3", field, look, out)
+
+
+def s259(out):
+    k = Iron(blade=75, heel=31, toe=65, sole=22, top=4.0, loft=56, lie=64, offset=0.9, bounce=10, camber=1.6, wedge=True, step=0.36)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    at = Trace(k, (-37, 33), (8, 81), (38.5, 46), (-26, 0))
+    ring = lambda pts, r: s.outline(rounded(at(pts), r))
+    # a flat upper blade, a black band across the middle, and a bow shaped plate under it with a long shallow slot
+    band = ring([(-39.5, 24), (-38.4, 15.6), (23.4, 65.6), (18, 70.6)], 0.4)
+    bow = s.outline(np.vstack([curve(at([(-37.6, 14.4), (-33, 12.0), (-24, 11.8), (-12, 15.4), (0, 22.4), (10, 32), (17.4, 43), (21.8, 54), (22.8, 63.4)]), 200, closed=False)]))
+    ends = np.array(at((-23.4, 20.4))), np.array(at((10.6, 48.6)))
+    a, b = np.array(at((-39, 19.8))), np.array(at((20.7, 68.1)))
+    run = (b - a) / np.linalg.norm(b - a)
+    up = np.array([-run[1], run[0]])
+
+    # the long slot is a capsule, so it's just how far a spot is from a line
+    def slot(x, y):
+        v = ends[1] - ends[0]
+        f = np.clip(((x - ends[0][0]) * v[0] + (y - ends[0][1]) * v[1]) / (v @ v), 0, 1)
+        return np.hypot(x - ends[0][0] - f * v[0], y - ends[0][1] - f * v[1]) - 2.5
+
+    def back(x, y):
+        # how far a spot is above the band's middle line
+        h = (x - a[0]) * up[0] + (y - a[1]) * up[1]
+        blade = 5.4 - 0.028 * (y - 20)
+        thick = 16.0 - 0.27 * (y - 8)
+        thick = blade + np.maximum(thick - blade, 0) * ramp(1.0, -3.4, h)
+        thick = thick - 1.1 * ramp(0.4, -1.4, s.read(bow, x, y))
+        thick = thick - 0.7 * ramp(0.2, -0.8, slot(x, y)) + 0.35 * ramp(0.1, -0.3, s.read(band, x, y))
+        return thick - 3.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_front=1.5, round_back=1.9, melt=15.0)
+    lean = at.turn((20, 67), (0, 51))
+    name = Art((e - 5, 0), (t + 5, 68), 26).words("PING", at((11.6, 60.6)), 3.3, "Arial Black.ttf", turn=lean, wide=1.1)
+    under = Art((e, -2), (t, 36), 26).words("56", (t - 12, 10.0), 4.2, "Futura.ttc", turn=180, wide=1.3).words("S", (t - 10.4, 15.8), 2.4, "Futura.ttc", turn=180, wide=1.4, index=2)
+    pale = Art((e, -2), (t, 36), 26).words("10", (t - 14.6, 15.8), 2.4, "Futura.ttc", turn=180, wide=1.2)
+    N, U, W = (q.sheet(0.02) for q in (name, under, pale))
+    stop = float((np.array(at((0, 52))) - a) @ run)
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, grooves=17, low=5.6, pitch=3.15, sand=(e + 4, e + 56), rough=0.26)
+        x, y, z = p.T
+        rear = (n[:, 2] > 0.4) & (z > 2)
+        g = fill(s, band, x, y) * (n[:, 2] > 0.05) * (z > 2)
+        skin(paint, g, (0.030, 0.030, 0.032), rough=0.42, metal=0.1)
+        # ribs on the heel half of the band
+        h, l = (x - a[0]) * up[0] + (y - a[1]) * up[1], (x - a[0]) * run[0] + (y - a[1]) * run[1]
+        ribs = np.clip(np.abs((h / 0.95) % 1 - 0.5) * 4 - 0.7, 0, 1) * g * (l < stop)
+        paint["height"] -= 0.12 * ribs
+        paint["color"] *= (1 - 0.6 * ribs)[:, None]
+        q = np.clip(-slot(x, y) / 0.2, 0, 1) * rear
+        paint["rough"] += (0.36 - paint["rough"]) * q
+        k.engrave(paint, name.read(N, x, y) * rear, (0.62, 0.62, 0.61), depth=0.0, rough=0.3, metal=1)
+        k.engrave(paint, under.read(U, x, z) * (n[:, 1] < -0.35), INK)
+        k.engrave(paint, pale.read(W, x, z) * (n[:, 1] < -0.35), (0.80, 0.80, 0.79))
+        return paint
+    k.finish("s259", field, look, out)
+
+
+def pro_t3(out):
+    k = Iron(blade=76, heel=30, toe=64, sole=21.5, top=3.8, loft=56, lie=64, offset=0.9, bounce=10, camber=1.6, wedge=True, step=0.36)
+    s, e, t = k.sheet, k.heel_x, k.tip
+    at = Trace(k, (-36, 28), (10, 71), (38.5, 38), (-26, 1))
+    ring = lambda pts, r: s.outline(rounded(at(pts), r))
+    # a shallow cavity with a lip, a dark sloped ledge under it, and a bow shaped plate below
+    cave = s.outline(np.vstack([curve(at([(-34.6, 18.6), (-31, 27.6), (-24, 40), (-15.6, 51.6), (-7, 60), (1, 62.6), (9, 60), (16, 54), (20.4, 47.4)]), 220, closed=False), at([(20.6, 45.4), (-28.6, 17.4)])]))
+    ledge = ring([(-33, 16.4), (-28, 16.6), (27, 45), (20.6, 46.6), (-29.6, 21.4)], 0.6)
+    bow = s.outline(np.vstack([curve(at([(-36, 14), (-31, 10), (-22, 8.4), (-10, 10.2), (4, 15.6), (16, 24.4), (25, 35), (29, 43)]), 200, closed=False), at([(28, 45), (-28, 16.4)])]))
+    a, b = np.array(at((-30, 19))), np.array(at((20, 45)))
+    run = (b - a) / np.linalg.norm(b - a)
+
+    def back(x, y):
+        h = (y - a[1]) * run[0] - (x - a[0]) * run[1]
+        blade = 6.2 - 0.030 * (y - 20)
+        thick = 15.6 - 0.26 * (y - 8)
+        thick = blade + np.maximum(thick - blade, 0) * ramp(1.6, -2.6, h)
+        thick = thick - 1.4 * ramp(0.2, -1.6, s.read(cave, x, y)) * ramp(-0.6, 1.4, h)
+        thick = thick - 0.8 * ramp(0.3, -1.2, s.read(bow, x, y))
+        return thick - 3.0 * ramp(e + 22, e - 8, x)
+    field, _ = k.carve(back, round_front=1.5, round_back=1.9, melt=15.0)
+    name = Art((e - 5, 0), (t + 5, 68), 26).words("Mizuno Pro", at((-4, 22.4)), 3.7, "Brush Script.ttf", turn=at.turn((8, 29), (-16, 16)), wide=1.15, outline=0.02)
+    under = Art((e, -2), (t, 36), 26).words("56", (t - 12.5, 10.0), 4.2, "Futura.ttc", turn=180, wide=1.3).words("M", (t - 16, 15.8), 2.5, "Futura.ttc", turn=180, wide=1.4, index=2)
+    pale = Art((e, -2), (t, 36), 26).words("10", (t - 10.4, 15.8), 2.5, "Futura.ttc", turn=180, wide=1.3)
+    N, U, W = (q.sheet(0.02) for q in (name, under, pale))
+
+    def look(p, n, side):
+        paint, d = k.steel(p, n, side, grooves=17, low=5.6, pitch=3.15, sand=(e + 4, e + 56), rough=0.36, color=STEEL * 1.04)
+        x, y, z = p.T
+        rear = (n[:, 2] > 0.35) & (z > 2)
+        inside = np.clip((-s.read(cave, x, y) - 1.4) / 0.3, 0, 1) * rear
+        paint["rough"] += (0.46 - paint["rough"]) * inside
+        paint["height"] += 0.004 * grain.read(x, y, 0.13) * inside
+        g = fill(s, ledge, x, y) * rear
+        paint["color"] *= (1 - 0.45 * g)[:, None]
+        paint["rough"] += (0.30 - paint["rough"]) * g
+        k.engrave(paint, name.read(N, x, y) * rear, (0.86, 0.86, 0.85), rough=0.3)
+        k.engrave(paint, under.read(U, x, z) * (n[:, 1] < -0.35), INK)
+        k.engrave(paint, pale.read(W, x, z) * (n[:, 1] < -0.35), (0.80, 0.80, 0.79))
+        return paint
+    k.finish("mizuno-t3", field, look, out)
+
+
 HEADS = {"t100": t100, "sm11": sm11, "i240": i240, "zxi7": zxi7, "p770": p770, "rtz2": rtz2, "quantum-iron": quantum_iron,
-         "p790": p790, "p7cb": p7cb, "blueprint-t": blueprint_t, "mg5": mg5}
+         "p790": p790, "p7cb": p7cb, "blueprint-t": blueprint_t, "mg5": mg5,
+         "t150": t150, "zxi5": zxi5, "blueprint-s": blueprint_s, "g740": g740, "mizuno-s3": pro_s3, "s259": s259, "mizuno-t3": pro_t3}
 
 if __name__ == "__main__":
     import sys
