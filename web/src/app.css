@@ -67,8 +67,10 @@ a { color: inherit; text-underline-offset: 3px; }
 .loading .quiet { color: #e2e8dc; }
 .loading .button { margin-top: 14px; }
 .title { font: 400 clamp(44px, 9vw, 68px) / 1 var(--serif); letter-spacing: -0.01em; }
-.bar { height: 3px; border-radius: 3px; background: rgba(247, 243, 232, 0.18); overflow: hidden; }
+.bar { position: relative; height: 3px; border-radius: 3px; background: rgba(247, 243, 232, 0.18); overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--paper); transform-origin: left; transition: transform 250ms ease-out; }
+/* a light runs over the bar the whole time. it keeps moving while the page is busy building the course */
+.bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent); animation: run 1.3s linear infinite; }
 
 /* start screen, words on the left over a shade that keeps them readable */
 .menu {
@@ -234,7 +236,7 @@ a { color: inherit; text-underline-offset: 3px; }
 }
 /* a phone on its side has no height to spare */
 @media (max-height: 520px) { .hole-map { display: none; } }
-@media (prefers-reduced-motion: reduce) { .note, .sheet { animation: none; } .bar span, .wind svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .note, .sheet { animation: none; } .bar::after { animation-duration: 4s; } .bar span, .wind svg { transition: none; } }
 /* no keyboard on a phone, so the list of keys goes away */
 @media (pointer: coarse) { .keys, h3:has(+ .keys) { display: none; } }
 
