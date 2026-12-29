@@ -83,7 +83,7 @@ export class GreenView {
         attribute vec3 spot; attribute vec4 way; uniform float time, moves; varying float vShow;
         void main() {
           // steeper ones are longer and slide faster, each one starts at its own moment
-          float t = fract(time * (0.22 + way.z * 7.0) + abs(way.w));
+          float t = fract(time * (0.055 + way.z * 1.75) + abs(way.w));
           float size = 0.75 + min(way.z, 0.06) * 14.0;
           float along = position.x * size + (t - 0.5) * 1.1 * moves;
           vec2 off = way.xy * along + vec2(-way.y, way.x) * position.y * size;
